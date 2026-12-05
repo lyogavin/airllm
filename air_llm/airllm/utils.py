@@ -750,7 +750,7 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
             continue
 
         # Optionnally load next shard
-        # checking whether after spliting from '-', if second element exists. otherwise it throws errors for single 'model.safetensor' files
+        # checking whether after splitting from '-', if second element exists. otherwise it throws errors for single 'model.safetensor' files
         shards = [int(v.split('-')[1]) for k, v in index.items() if k.startswith(layer) and '-' in v and len(v.split('-')) > 1]
         if len(shards) > 0:
             # A layer can span several shards (especially fp8 checkpoints, where each weight has a
@@ -841,7 +841,7 @@ def find_or_create_local_splitted_path(model_local_path_or_repo_id, layer_shards
     model_local_path_or_repo_id : str
         model local path or hf repo id
     layer_shards_saving_path : str, optional
-        optional path to save the splitted model, by default directly under the model local path
+        optional path to save the split model, by default directly under the model local path
 
     Returns
     -------
@@ -850,7 +850,7 @@ def find_or_create_local_splitted_path(model_local_path_or_repo_id, layer_shards
     saved_layer_shards_path : str
         the path saved layer shards
     compression: str, optinal
-        setting to '4bit' or '8bit' to enable compression from 16 bits to 4 bits/8 bits which speeed up 4x or 2x inference time with a tiny accuracy loss.
+        setting to '4bit' or '8bit' to enable compression from 16 bits to 4 bits/8 bits which speed up 4x or 2x inference time with a tiny accuracy loss.
     hf_token: str, optional
         huggingface api token could be provided, by default None
     """
