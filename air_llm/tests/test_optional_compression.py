@@ -26,9 +26,13 @@ class OptionalCompressionTests(unittest.TestCase):
         sys.meta_path.insert(0, BrokenBackend())
         from airllm import AirLLMBaseModel
         from airllm.utils import compress_layer_state_dict, uncompress_layer_state_dict
-        state = {'weight': torch.ones(2, 2)}
+        # Model parameter names can mention a bit width even in an ordinary floating-point shard.
+        state = {'proj_4bit.weight': torch.ones(2, 2), 'layer.8bit.bias': torch.ones(2)}
         assert compress_layer_state_dict(state, None) is state
         assert uncompress_layer_state_dict(state) is state
+        model = AirLLMBaseModel.__new__(AirLLMBaseModel)
+        model.hf_quantizer = None
+        assert list(model._param_names_from_state_dict(state)) == list(state)
         assert 'bitsandbytes' not in sys.modules
         assert attempts == []
 
@@ -36,8 +40,8 @@ class OptionalCompressionTests(unittest.TestCase):
         for operation in (
             lambda: AirLLMBaseModel('unused-model', compression='4bit'),
             lambda: compress_layer_state_dict(state, '8bit'),
-            lambda: uncompress_layer_state_dict({'weight.4bit.absmax': torch.ones(1)}),
-            lambda: uncompress_layer_state_dict({'weight.8bit.absmax': torch.ones(1)}),
+            lambda: uncompress_layer_state_dict({'weight': torch.zeros(2), 'weight.4bit.absmax': torch.ones(1)}),
+            lambda: uncompress_layer_state_dict({'weight': torch.zeros(2), 'weight.8bit.absmax': torch.ones(1)}),
         ):
             try:
                 operation()

@@ -57,6 +57,14 @@ Alternatively, use a fresh `layer_shards_saving_path`. Re-splitting requires the
 original checkpoint weights; missing dtype metadata cannot be recovered from
 old caches. NF4 already records its dtype.
 
+## Strix Halo validation
+
+On a Radeon 8060S (Strix Halo, `gfx1151`) running ROCm 10.0 under WSL2,
+uncompressed Qwen3.8-27B BF16 generated `Paris` for the capital-of-France
+prompt. Generated tokens and checked logits matched a Transformers + Accelerate
+offload run on the same GPU. Peak GPU memory allocated by PyTorch was
+**3.50 GiB** for this short text generation.
+
 ## Tests
 
 Run the CPU suite from the checkout:

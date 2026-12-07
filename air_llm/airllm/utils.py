@@ -109,49 +109,32 @@ def default_device():
 
 
 def uncompress_layer_state_dict(layer_state_dict):
-    uncompressed_layer_state_dict = None
-    if any(['4bit' in k for k in layer_state_dict.keys()]):
-        bnb = require_bitsandbytes()
-        uncompressed_layer_state_dict = {}
-        for k, v in layer_state_dict.items():
-            if '4bit' not in k:
-                # only this tensor's own quant state: a bare ``startswith(k)`` also matched
-                # longer names sharing the prefix (e.g. ``w`` and ``w2``)
-                quant_state_dict = {kk[len(k):]: kv for kk, kv in layer_state_dict.items()
-                                    if kk.startswith(k + '.4bit.')}
-                if not quant_state_dict:
-                    # stored as is (1-D tensors are not compressed, see compress_layer_state_dict)
-                    uncompressed_layer_state_dict[k] = v
-                    continue
-                quant_state = bnb.functional.QuantState.from_dict(qs_dict=quant_state_dict, device="cuda")
+    # Only a tensor with matching AirLLM quantization metadata needs the backend.
+    compressed_keys = [key for key in layer_state_dict
+                       if key + '.4bit.absmax' in layer_state_dict or key + '.8bit.absmax' in layer_state_dict]
+    if not compressed_keys:
+        return layer_state_dict
 
-                dqv = bnb.functional.dequantize_nf4(v.cuda(), quant_state)
-                uncompressed_layer_state_dict[k] = dqv
-        del layer_state_dict
-    elif any(['8bit' in k for k in layer_state_dict.keys()]):
-        bnb = require_bitsandbytes()
-        uncompressed_layer_state_dict = {}
-        for k, v in layer_state_dict.items():
-            if '8bit' not in k:
-                if k + ".8bit.absmax" not in layer_state_dict:
-                    uncompressed_layer_state_dict[k] = v  # stored as is (1-D tensor)
-                    continue
-
-                absmax = layer_state_dict[k + ".8bit.absmax"]
-                code = layer_state_dict[k + ".8bit.code"]
-                # Legacy shards imply FP16; new shards retain the source dtype.
-                dtype_marker = layer_state_dict.get(k + ".8bit.dtype")
-                dtype = dtype_marker.dtype if dtype_marker is not None else torch.float16
-
-                dqv = bnb.functional.dequantize_blockwise(v.cuda(),
-                                                          bnb.functional.QuantState(absmax=absmax.cuda(),
-                                                                                    code=code.cuda(),
-                                                                                    blocksize=2048,
-                                                                                    dtype=dtype))
-                uncompressed_layer_state_dict[k] = dqv
-        del layer_state_dict
-
-    return layer_state_dict if uncompressed_layer_state_dict is None else uncompressed_layer_state_dict
+    bnb = require_bitsandbytes()
+    restored = layer_state_dict.copy()
+    for key in compressed_keys:
+        packed = layer_state_dict[key].cuda()
+        if key + '.4bit.absmax' in layer_state_dict:
+            prefix = key + '.4bit.'
+            quant_state_dict = {name[len(key):]: restored.pop(name) for name in layer_state_dict
+                                if name.startswith(prefix)}
+            quant_state = bnb.functional.QuantState.from_dict(qs_dict=quant_state_dict, device="cuda")
+            restored[key] = bnb.functional.dequantize_nf4(packed, quant_state)
+        else:
+            absmax = restored.pop(key + '.8bit.absmax')
+            code = restored.pop(key + '.8bit.code')
+            # Legacy shards imply FP16; new shards retain the source dtype.
+            dtype_marker = restored.pop(key + '.8bit.dtype', None)
+            dtype = dtype_marker.dtype if dtype_marker is not None else torch.float16
+            quant_state = bnb.functional.QuantState(absmax=absmax.cuda(), code=code.cuda(),
+                                                    blocksize=2048, dtype=dtype)
+            restored[key] = bnb.functional.dequantize_blockwise(packed, quant_state)
+    return restored
 
 
 # Qwen4-Exp / Flash-Next stores the ~51B PLE n-gram table as ``*.ngram_embedding.shard_N.weight``.

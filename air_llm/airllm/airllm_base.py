@@ -654,6 +654,10 @@ class AirLLMBaseModel:
         return q.check_quantized_param(self.model, param_value=None, param_name=param_name, state_dict={})
 
     def _param_names_from_state_dict(self, state_dict):
+        if self.hf_quantizer is None:
+            # AirLLM shard metadata has already been removed during the load.
+            return state_dict.keys()
+
         names = []
         for param_name in state_dict.keys():
             # bitsandbytes stores a weight plus companion quant-state tensors named

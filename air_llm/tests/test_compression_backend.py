@@ -62,9 +62,10 @@ class CompressionBackendTests(unittest.TestCase):
                         "layer.bias": torch.randn(128, generator=generator).to(dtype),
                         "layer.norm": torch.ones(128, dtype=dtype),
                     }
-                    expected = {key: self._reference(value, mode) for key, value in original.items()}
+                    weight = original["layer.weight"]
+                    expected_weight = self._reference(weight, mode)
                     packed = self.compress(original, mode)
-                    self.assertTrue(all(packed[key].dtype == torch.uint8 for key in original))
+                    self.assertEqual(packed["layer.weight"].dtype, torch.uint8)
                     self.assertLess(
                         sum(value.numel() * value.element_size() for value in packed.values()),
                         sum(value.numel() * value.element_size() for value in original.values()),
@@ -72,23 +73,21 @@ class CompressionBackendTests(unittest.TestCase):
                     restored = self._disk_roundtrip(packed)
                     torch.cuda.synchronize()
                     self.assertEqual(restored.keys(), original.keys())
-                    for key, value in restored.items():
-                        self.assertEqual(value.dtype, dtype)
-                        self.assertEqual(value.shape, original[key].shape)
-                        self.assertEqual(value.device.type, "cuda")
-                        self.assertTrue(torch.isfinite(value).all())
-                        # Serialization must introduce no additional quantization error.
-                        torch.testing.assert_close(value, expected[key], rtol=0, atol=0)
-                        relative_rmse = (value.float().cpu() - original[key].float()).square().mean().sqrt()
-                        relative_rmse /= original[key].float().square().mean().sqrt()
-                        self.assertLess(relative_rmse.item(), 0.13 if mode == "4bit" else 0.025)
+                    for key in ("layer.bias", "layer.norm"):
+                        torch.testing.assert_close(restored[key], original[key], rtol=0, atol=0)
+                    # Serialization must introduce no additional quantization error.
+                    restored_weight = restored["layer.weight"]
+                    torch.testing.assert_close(restored_weight, expected_weight, rtol=0, atol=0)
+                    relative_rmse = (restored_weight.float().cpu() - weight.float()).square().mean().sqrt()
+                    relative_rmse /= weight.float().square().mean().sqrt()
+                    self.assertLess(relative_rmse.item(), 0.13 if mode == "4bit" else 0.025)
 
     def test_bfloat16_range_survives_compression(self):
         torch = self.torch
         for mode in ("4bit", "8bit"):
             with self.subTest(mode=mode):
                 # BF16 values above FP16's maximum must not overflow during decompression.
-                original = torch.linspace(-131072, 131072, 4096).to(torch.bfloat16)
+                original = torch.linspace(-131072, 131072, 4096).reshape(64, 64).to(torch.bfloat16)
                 expected = self._reference(original, mode)
                 restored = self._disk_roundtrip(self.compress({"weight": original}, mode))["weight"]
                 torch.cuda.synchronize()
