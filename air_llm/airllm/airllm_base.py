@@ -620,8 +620,7 @@ class AirLLMBaseModel:
             if self.hf_quantizer is not None and self._needs_quantization(param_name):
                 # On-the-fly-quantizing schemes (e.g. bitsandbytes) reconstruct the param from the
                 # weight plus companion quant-state tensors carried in state_dict.
-                self.hf_quantizer.create_quantized_param(self.model, state_dict[param_name], param_name,
-                                                         self.running_device, state_dict)
+                self._create_quantized_param(param_name, state_dict)
             else:
                 # Normal load. Only ordinary high-precision tensors get cast to the runtime dtype;
                 # pre-quantized payloads must be placed verbatim (see _should_load_verbatim).
@@ -634,6 +633,46 @@ class AirLLMBaseModel:
                                                 value=value, dtype=self.running_dtype)
             moved.append(param_name)
         return moved
+
+    def _create_quantized_param(self, param_name, state_dict):
+        quantizer = self.hf_quantizer
+        legacy = getattr(quantizer, 'create_quantized_param', None)
+        if callable(legacy):
+            legacy(self.model, state_dict[param_name], param_name, self.running_device, state_dict)
+            return
+
+        # Transformers 5 supplies deserializers instead. Replay only the conversion for a weight
+        # with dotted companion keys (BitsAndBytes NF4/FP4), not the full HF checkpoint loader.
+        get_conversions = getattr(quantizer, 'get_weight_conversions', None)
+        module_name, _, tensor_name = param_name.rpartition('.')
+        converters = get_conversions() if callable(get_conversions) else ()
+        for converter in converters:
+            sources = converter.source_patterns
+            if (converter.target_patterns != [tensor_name]
+                    or tensor_name not in sources or len(sources) < 2
+                    or any(key != tensor_name and not key.startswith(tensor_name + '.') for key in sources)):
+                continue
+
+            prefix = module_name + '.' if module_name else ''
+            # Keep packed weights and all quantization metadata in their checkpoint dtypes.
+            converted = {key: [state_dict[prefix + key].to(self.running_device)]
+                         for key in sources if prefix + key in state_dict}
+            if len(converted) < 2:
+                raise RuntimeError(f'Missing quantization state for streamed parameter {param_name}.')
+            for operation in converter.operations:
+                converted = operation.convert(
+                    converted, source_patterns=sources, target_patterns=converter.target_patterns,
+                    full_layer_name=param_name, model=self.model, config=self.config,
+                )
+            value = converted.get(tensor_name)
+            if not isinstance(value, torch.nn.Parameter):
+                raise RuntimeError(f'Quantized deserializer did not return a parameter for {param_name}.')
+            module = self.model.get_submodule(module_name) if module_name else self.model
+            module.register_parameter(tensor_name, value)
+            return
+
+        raise RuntimeError(f'{type(quantizer).__name__} has no supported streamed deserializer '
+                           f'for {param_name}.')
 
     # Suffixes of the companion tensors that pre-quantized checkpoints ship alongside a weight
     # (fp8 block scales, compressed-tensors/MXFP4 packed payloads and their scales, GPTQ indices).
