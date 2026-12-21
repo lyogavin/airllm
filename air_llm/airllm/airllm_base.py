@@ -15,7 +15,7 @@ from transformers.quantizers import AutoHfQuantizer
 
 from .profiler import LayeredProfiler
 
-from .utils import clean_memory, load_layer, layer_tensor_names, load_layer_subset, \
+from .utils import clean_memory, frozen_gc, load_layer, layer_tensor_names, load_layer_subset, \
     find_or_create_local_splitted_path, load_merged_ngram_embedding, \
     open_ngram_mmap_table, MmapEmbedding, _force_meta_embeddings, default_device
 from .persist import ModelPersister
@@ -929,11 +929,17 @@ class AirLLMBaseModel:
 
     # ---- delegation to the underlying transformers model ------------------------------------
 
+    def _run(self, fn, *args, **kwargs):
+        if not self.clean_memory_per_layer:
+            return fn(*args, **kwargs)
+        with frozen_gc():
+            return fn(*args, **kwargs)
+
     def generate(self, *args, **kwargs):
-        return self.model.generate(*args, **kwargs)
+        return self._run(self.model.generate, *args, **kwargs)
 
     def forward(self, *args, **kwargs):
-        return self.model(*args, **kwargs)
+        return self._run(self.model, *args, **kwargs)
 
     def __call__(self, *args, **kwargs):
-        return self.model(*args, **kwargs)
+        return self._run(self.model, *args, **kwargs)

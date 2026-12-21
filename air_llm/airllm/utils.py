@@ -85,6 +85,26 @@ def clean_memory():
     torch.cuda.empty_cache()
 
 
+@contextmanager
+def frozen_gc():
+    """Keep the objects that already exist out of the garbage collector for one forward pass.
+
+    ``clean_memory()`` runs a full ``gc.collect()`` after every streamed layer. A full collection
+    walks every tracked object in the process, and with transformers imported that is millions
+    of long-lived objects, so it takes ~0.1-0.2 s per layer. Freezing them first means each
+    collection only walks what the pass itself allocated, which is all it can free anyway.
+    The freeze is undone on exit, and skipped if the application froze objects itself.
+    """
+    if gc.get_freeze_count() > 0:
+        yield
+        return
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
+
+
 def default_device():
     """Pick the best device available, instead of assuming CUDA.
 
