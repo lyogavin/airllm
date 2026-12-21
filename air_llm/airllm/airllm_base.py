@@ -120,11 +120,11 @@ class AirLLMBaseModel:
             training leaves them on meta.
         clean_memory_per_layer: bool, optional
             run ``clean_memory()`` (gc.collect, malloc_trim, torch.cuda.empty_cache) after every
-            streamed layer, default True. The evicted weights are freed by reference counting
-            anyway; with a transformers model in memory a full ``gc.collect()`` takes ~0.1 s, so
-            this costs seconds per generated token. False makes decoding several times faster
-            for small and mid-size models, at the cost of a somewhat higher peak VRAM because the
-            CUDA cache is no longer emptied between layers.
+            streamed layer, default True. ``generate()``, ``forward()``, and ``__call__()`` freeze
+            pre-existing GC objects for the duration of the pass so per-layer ``gc.collect()``
+            only walks newly allocated objects. Setting this to False skips ``clean_memory()``
+            entirely, which can save a bit more overhead at the cost of higher peak VRAM because
+            the CUDA cache is no longer emptied between layers.
         """
 
         self.profiling_mode = profiling_mode
