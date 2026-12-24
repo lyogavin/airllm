@@ -220,5 +220,39 @@ class TestStandardCheckpointStillSplits(unittest.TestCase):
             self.assertTrue(torch.equal(v, recovered[k]), f"{k} changed value")
 
 
+class TestLinkedShardBetweenSpanningLayer(unittest.TestCase):
+    """A linked shard can sit between two shards of a module that has to be copied."""
+
+    def test_tensors_before_the_linked_shard_are_kept(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shards = [
+                {"model.layers.1.self_attn.q_proj.weight": torch.randn(8, 8)},
+                # Alone in its shard, so this layer is linked rather than copied.
+                {"model.layers.0.self_attn.q_proj.weight": torch.randn(8, 8)},
+                {"model.layers.1.mlp.up_proj.weight": torch.randn(8, 8),
+                 "model.embed_tokens.weight": torch.randn(16, 8),
+                 "model.norm.weight": torch.randn(8),
+                 "lm_head.weight": torch.randn(16, 8)},
+            ]
+            original, weight_map = {}, {}
+            for i, sd in enumerate(shards):
+                fname = f"model-{i + 1:05d}-of-{len(shards):05d}.safetensors"
+                save_file(sd, str(root / fname))
+                original.update(sd)
+                weight_map.update({k: fname for k in sd})
+            with open(root / "model.safetensors.index.json", "w") as f:
+                json.dump({"weight_map": weight_map}, f)
+
+            out = Path(split_and_save_layers(root))
+
+            recovered = {}
+            for f in out.glob('*.safetensors'):
+                recovered.update(load_file(str(f)))
+            self.assertEqual(set(original), set(recovered))
+            for k, v in original.items():
+                self.assertTrue(torch.equal(v, recovered[k]), f"{k} changed value")
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
