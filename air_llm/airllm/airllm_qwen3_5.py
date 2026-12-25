@@ -10,13 +10,27 @@ class AirLLMQwen3_5(AirLLMBaseModel):
 
     Transformers ignores the checkpoint's ``mtp.*`` Multi-Token Prediction head
     (``_keys_to_ignore_on_load_unexpected``), so we do not stream or load it. The vision tower is
-    kept resident: text-only ``generate()`` never runs it, but leaving it on meta would crash the
-    moment a caller passes ``pixel_values``.
+    kept resident by default. Pass ``disable_image_and_video_inputs=True`` for text-only
+    inference to keep the tower on meta and reject calls that try to use it.
 
     Needs transformers 5.8+ (the class is in-tree; this repo ships no remote modeling code).
     Optional CUDA kernels ``fla`` / ``causal-conv1d`` speed up DeltaNet; transformers falls back
     to a PyTorch implementation when they are missing.
     """
+
+    def __init__(self, *args, disable_image_and_video_inputs=False, **kwargs):
+        if disable_image_and_video_inputs:
+            kwargs['load_resident'] = False
+        super().__init__(*args, **kwargs)
+        if disable_image_and_video_inputs:
+            # Both image and video features use this tower. Guard it directly so calls through
+            # generate, forward, or the underlying HF model cannot execute its meta weights.
+            self.model.get_submodule('model.visual').register_forward_pre_hook(self._reject_vision)
+
+    @staticmethod
+    def _reject_vision(module, args):
+        raise ValueError('Images and videos are disabled by disable_image_and_video_inputs=True. '
+                         'Reload the model without this option to use vision inputs.')
 
     def set_layer_names_dict(self):
         self.layer_names_dict = {
