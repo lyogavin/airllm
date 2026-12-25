@@ -665,16 +665,20 @@ class AirLLMBaseModel:
 
     def _param_names_from_state_dict(self, state_dict):
         names = []
-        for param_name in state_dict.keys():
-            # bitsandbytes stores a weight plus companion quant-state tensors named
-            # "<weight>.4bit.*" / "<weight>.8bit.*"; those are reconstructed together via
-            # create_quantized_param, so collapse them down to the base weight name. Everything
-            # else (including fp8 weight + weight_scale_inv pairs) is kept as distinct params.
+        for param_name in state_dict:
+            # BitsAndBytes companion tensors are state for the weight, not parameters to resolve
+            # on the model. Keep them in state_dict for the quantizer and only collapse their names.
             if '.4bit.' in param_name or '.8bit.' in param_name:
-                base = param_name.split('.4bit.')[0].split('.8bit.')[0]
-                if base not in names:
-                    names.append(base)
-            elif param_name not in names:
+                param_name = param_name.split('.4bit.')[0].split('.8bit.')[0]
+            else:
+                module_name, sep, companion = param_name.rpartition('.weight.')
+                if not sep:
+                    companion = param_name.removeprefix('weight.') if param_name.startswith('weight.') else ''
+                if (companion in ('absmax', 'quant_map', 'nested_absmax', 'nested_quant_map')
+                        or companion.startswith('quant_state.')):
+                    param_name = f'{module_name}.weight' if module_name else 'weight'
+            # Other schemes, e.g. FP8 weight + weight_scale_inv, remain distinct parameters.
+            if param_name not in names:
                 names.append(param_name)
         return names
 
