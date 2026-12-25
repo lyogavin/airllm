@@ -55,7 +55,7 @@ For cost considerations, we mostly chose not to do too much grid search, assumin
 * Max steps: 10000 ([QLoRA](https://arxiv.org/abs/2305.14314) Appendix B.4 and Table 9)，more steps in bigger dataset are being experimented, will keep reporting our new findings.
 * Learning rate: 1e-4 ([QLoRA](https://arxiv.org/abs/2305.14314) Appendix B.4 and Table 9)
 * LoRA r=64, alpha=16 ([QLoRA](https://arxiv.org/abs/2305.14314) Appendix B.2)
-* source_max_len=512, target_max_len=512，it's important to make sure most of the information in training dataset are kept complete without being trucated. We used this [script](https://github.com/lyogavin/Anima/blob/main/scripts/test_cn_dataset_lenghts.py) to check the token lengths distriubtions. Conclusion is 512 seems to be a good choice.
+* source_max_len=512, target_max_len=512，it's important to make sure most of the information in training dataset are kept complete without being truncated. We used this [script](https://github.com/lyogavin/Anima/blob/main/scripts/test_cn_dataset_lenghts.py) to check the token lengths distriubtions. Conclusion is 512 seems to be a good choice.
 
 #### How to reproduce our training
 
@@ -83,7 +83,7 @@ For cost considerations, we mostly chose not to do too much grid search, assumin
 #### Multi-GPU training
 Bause of Hugging Face Accelerate，multi-GPU training is supported out-of-box.
 
-We tested 2xA100 40GB, the above script can work directlly seemlessly.
+We tested 2xA100 40GB, the above script can work directly seemlessly.
 
 ## 📊Evaluations🏆
 
@@ -124,7 +124,7 @@ Firstly make sure all the dependencies are installed:
 pip install -r https://github.com/lyogavin/Anima/blob/main/requirements.txt?raw=true
 ```
 	
-Inferrence codes can be found in this python notebook：
+Inference codes can be found in this python notebook：
 
 [![Open Anima in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lyogavin/Anima/blob/main/examples/inferrence.ipynb) 
 

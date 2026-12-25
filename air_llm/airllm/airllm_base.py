@@ -100,7 +100,7 @@ class AirLLMBaseModel:
         max_seq_len : int, optional
             max seq length, by default 512
         layer_shards_saving_path : str, optional
-            optional path to save the splitted shards, by default next to the model cache
+            optional path to save the split shards, by default next to the model cache
         profiling_mode : bool, optional
             whether to profile the model loading time, default False
         compression: str, optional
