@@ -774,6 +774,8 @@ class AirLLMBaseModel:
 
         self._streamed_set = set(self._streamed_indices)
 
+        if self._install_expert_backend():
+            return
         self._setup_expert_streaming()
 
         for idx in self._streamed_indices:
@@ -784,7 +786,11 @@ class AirLLMBaseModel:
 
     # ---- per-expert streaming ---------------------------------------------------------------
 
-    def _setup_expert_streaming(self):
+    def _install_expert_backend(self):
+        """Return True when an adapter supplies its own layer and expert execution path."""
+        return False
+
+    def _setup_expert_streaming(self, *, install_hooks=True):
         """Stream individual MoE experts instead of whole decoder layers, where that is possible.
 
         A sparse MoE layer holds hundreds of experts but routes each token to a handful of them.
@@ -859,17 +865,19 @@ class AirLLMBaseModel:
             for expert_idx, keys in per_expert.items():
                 if expert_idx >= len(experts_container):
                     continue
-                expert_module = experts_container[expert_idx]
-                expert_module._airllm_expert = (idx, expert_idx)
-                expert_module.register_forward_pre_hook(self._expert_pre_hook)
-                expert_module.register_forward_hook(self._expert_post_hook)
+                if install_hooks:
+                    expert_module = experts_container[expert_idx]
+                    expert_module._airllm_expert = (idx, expert_idx)
+                    expert_module.register_forward_pre_hook(self._expert_pre_hook)
+                    expert_module.register_forward_hook(self._expert_post_hook)
                 hooked += 1
 
         if hooked:
             self._expert_streaming = True
-            n_layers = len(self._expert_keys)
-            print(f"per-expert streaming enabled: {hooked} experts across {n_layers} layers "
-                  f"load on demand, so only the experts a token routes to are materialised.")
+            if install_hooks:
+                n_layers = len(self._expert_keys)
+                print(f"per-expert streaming enabled: {hooked} experts across {n_layers} layers "
+                      f"load on demand, so only the experts a token routes to are materialised.")
 
     def _expert_pre_hook(self, module, args):
         layer_idx, expert_idx = module._airllm_expert
