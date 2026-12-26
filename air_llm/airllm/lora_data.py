@@ -27,10 +27,8 @@ def record_from_obj(obj) -> dict:
         prefix = "\n".join(prefix_parts)
         completion = str(completion)
         if prefix and completion:
-            sep = "" if prefix.endswith(("\n", " ")) else "\n"
-            text = f"{prefix}{sep}{completion}"
-        else:
-            text = prefix or completion
+            prefix += "\n"
+        text = prefix + completion
         if not text.strip():
             raise ValueError("prompt/completion example is empty")
         return {"text": text, "mask_prefix": prefix or None}
@@ -114,9 +112,11 @@ def load_records(path) -> list:
 
 def encode_record(tokenizer, record, seq_len, device):
     """Tokenize one example. Prompt tokens are labeled ``-100`` when masked."""
+    prefix = record.get("mask_prefix")
     encoded = tokenizer(
         record["text"],
         return_tensors="pt",
+        return_offsets_mapping=bool(prefix and getattr(tokenizer, "is_fast", False)),
         truncation=True,
         max_length=seq_len,
     )
@@ -125,18 +125,21 @@ def encode_record(tokenizer, record, seq_len, device):
     if attention_mask is not None:
         attention_mask = attention_mask.to(device)
     labels = input_ids.clone()
-    prefix = record.get("mask_prefix")
     if prefix:
-        pref = tokenizer(
-            prefix,
-            add_special_tokens=True,
-            truncation=True,
-            max_length=seq_len,
-        )
-        plen = len(pref["input_ids"])
-        plen = min(plen, max(input_ids.shape[1] - 1, 0))
-        if plen:
-            labels[:, :plen] = -100
+        if "offset_mapping" in encoded:
+            offsets = encoded["offset_mapping"][0].tolist()
+            plen = next((index for index, (_, end) in enumerate(offsets)
+                         if end > len(prefix)), len(offsets))
+        else:
+            prefix_ids = tokenizer(prefix, truncation=True, max_length=seq_len)["input_ids"]
+            plen = 0
+            for prompt_id, token_id in zip(prefix_ids, encoded["input_ids"][0].tolist()):
+                if prompt_id != token_id:
+                    break
+                plen += 1
+        if plen == input_ids.shape[1]:
+            raise ValueError("No completion tokens remain; check the example or increase seq_len")
+        labels[:, :plen] = -100
     return input_ids, attention_mask, labels
 
 
