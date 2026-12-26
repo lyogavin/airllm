@@ -15,7 +15,7 @@ from transformers.quantizers import AutoHfQuantizer
 
 from .profiler import LayeredProfiler
 
-from .utils import clean_memory, load_layer, layer_tensor_names, load_layer_subset, \
+from .utils import clean_memory, frozen_gc, load_layer, layer_tensor_names, load_layer_subset, \
     find_or_create_local_splitted_path, load_merged_ngram_embedding, \
     open_ngram_mmap_table, MmapEmbedding, _force_meta_embeddings, default_device
 from .persist import ModelPersister
@@ -120,11 +120,11 @@ class AirLLMBaseModel:
             training leaves them on meta.
         clean_memory_per_layer: bool, optional
             run ``clean_memory()`` (gc.collect, malloc_trim, torch.cuda.empty_cache) after every
-            streamed layer, default True. The evicted weights are freed by reference counting
-            anyway; with a transformers model in memory a full ``gc.collect()`` takes ~0.1 s, so
-            this costs seconds per generated token. False makes decoding several times faster
-            for small and mid-size models, at the cost of a somewhat higher peak VRAM because the
-            CUDA cache is no longer emptied between layers.
+            streamed layer, default True. ``generate()``, ``forward()``, and ``__call__()`` freeze
+            pre-existing GC objects for the duration of the pass so per-layer ``gc.collect()``
+            only walks newly allocated objects. Setting this to False skips ``clean_memory()``
+            entirely, which can save a bit more overhead at the cost of higher peak VRAM because
+            the CUDA cache is no longer emptied between layers.
         """
 
         self.profiling_mode = profiling_mode
@@ -929,11 +929,17 @@ class AirLLMBaseModel:
 
     # ---- delegation to the underlying transformers model ------------------------------------
 
+    def _run(self, fn, *args, **kwargs):
+        if not self.clean_memory_per_layer:
+            return fn(*args, **kwargs)
+        with frozen_gc():
+            return fn(*args, **kwargs)
+
     def generate(self, *args, **kwargs):
-        return self.model.generate(*args, **kwargs)
+        return self._run(self.model.generate, *args, **kwargs)
 
     def forward(self, *args, **kwargs):
-        return self.model(*args, **kwargs)
+        return self._run(self.model, *args, **kwargs)
 
     def __call__(self, *args, **kwargs):
-        return self.model(*args, **kwargs)
+        return self._run(self.model, *args, **kwargs)
