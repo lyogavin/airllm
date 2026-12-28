@@ -1,10 +1,11 @@
 import sys
 import unittest
+from unittest import mock
 
 import torch
 sys.path.insert(0, '../airllm')
 
-from airllm.utils import compress_layer_state_dict, uncompress_layer_state_dict
+from airllm.utils import compress_layer_state_dict, compression_device, uncompress_layer_state_dict
 
 
 
@@ -17,8 +18,8 @@ class TestCompression(unittest.TestCase):
 
     def test_should_compress_uncompress(self):
         #torch.manual_seed(0)
-        a0 = torch.normal(0, 1, (32, 128), dtype=torch.float16).cuda()
-        a1 = torch.normal(0, 1, (32, 128), dtype=torch.float16).cuda()
+        a0 = torch.normal(0, 1, (32, 128), dtype=torch.float16).to(compression_device())
+        a1 = torch.normal(0, 1, (32, 128), dtype=torch.float16).to(compression_device())
 
         a_state_dict = {'a0':a0, 'a1':a1}
 
@@ -44,9 +45,9 @@ class TestCompression(unittest.TestCase):
 
     def test_one_dim_tensors_stay_uncompressed(self):
         # norm weights / scalars are stored as is; matrices are quantized and come back close
-        w = torch.normal(0, 1, (32, 128), dtype=torch.float16).cuda()
-        norm = (1 + 0.01 * torch.arange(128, dtype=torch.float16)).cuda()
-        scalar = torch.tensor([0.5], dtype=torch.float16).cuda()
+        w = torch.normal(0, 1, (32, 128), dtype=torch.float16).to(compression_device())
+        norm = (1 + 0.01 * torch.arange(128, dtype=torch.float16)).to(compression_device())
+        scalar = torch.tensor([0.5], dtype=torch.float16).to(compression_device())
         state = {'mlp.w': w, 'mlp.w2': w.clone(), 'norm.weight': norm, 'layer_scalar': scalar}
 
         for compression in ['4bit', '8bit']:
@@ -63,3 +64,12 @@ class TestCompression(unittest.TestCase):
                 rmse = torch.sqrt(torch.nn.functional.mse_loss(out[k].float(), state[k].float())).item()
                 self.assertLess(rmse, 0.1)
 
+    def test_round_trip_without_cuda(self):
+        # compression used to call .cuda() unconditionally, so it raised on CPU-only machines
+        w = torch.normal(0, 1, (32, 128), dtype=torch.bfloat16)
+        with mock.patch('torch.cuda.is_available', return_value=False):
+            for compression in ['4bit', '8bit']:
+                out = uncompress_layer_state_dict(compress_layer_state_dict({'w': w}, compression))['w']
+                self.assertEqual(out.device.type, 'cpu')
+                rmse = torch.sqrt(torch.nn.functional.mse_loss(out.float(), w.float())).item()
+                self.assertLess(rmse, 0.1)

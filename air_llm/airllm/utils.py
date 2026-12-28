@@ -101,7 +101,13 @@ def default_device():
     return "cpu"
 
 
+def compression_device():
+    # Not default_device(): that can return "mps", where these bitsandbytes kernels are untested.
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 def uncompress_layer_state_dict(layer_state_dict):
+    device = compression_device()
     uncompressed_layer_state_dict = None
     if any(['4bit' in k for k in layer_state_dict.keys()]):
         uncompressed_layer_state_dict = {}
@@ -115,9 +121,9 @@ def uncompress_layer_state_dict(layer_state_dict):
                     # stored as is (1-D tensors are not compressed, see compress_layer_state_dict)
                     uncompressed_layer_state_dict[k] = v
                     continue
-                quant_state = bnb.functional.QuantState.from_dict(qs_dict=quant_state_dict, device="cuda")
+                quant_state = bnb.functional.QuantState.from_dict(qs_dict=quant_state_dict, device=device)
 
-                dqv = bnb.functional.dequantize_nf4(v.cuda(), quant_state)
+                dqv = bnb.functional.dequantize_nf4(v.to(device), quant_state)
                 uncompressed_layer_state_dict[k] = dqv
         del layer_state_dict
     elif any(['8bit' in k for k in layer_state_dict.keys()]):
@@ -131,9 +137,9 @@ def uncompress_layer_state_dict(layer_state_dict):
                 absmax = layer_state_dict[k + ".8bit.absmax"]
                 code = layer_state_dict[k + ".8bit.code"]
 
-                dqv = bnb.functional.dequantize_blockwise(v.cuda(),
-                                                          bnb.functional.QuantState(absmax=absmax.cuda(),
-                                                                                    code=code.cuda(),
+                dqv = bnb.functional.dequantize_blockwise(v.to(device),
+                                                          bnb.functional.QuantState(absmax=absmax.to(device),
+                                                                                    code=code.to(device),
                                                                                     blocksize=2048,
                                                                                     dtype=torch.float16))
                 uncompressed_layer_state_dict[k] = dqv
@@ -503,6 +509,7 @@ COMPRESS_MIN_DIM = 2
 
 
 def compress_layer_state_dict(layer_state_dict, compression=None):
+    device = compression_device()
     compressed_layer_state_dict = None
     if compression == '4bit':
         compressed_layer_state_dict = {}
@@ -510,7 +517,7 @@ def compress_layer_state_dict(layer_state_dict, compression=None):
             if v.dim() < COMPRESS_MIN_DIM:
                 compressed_layer_state_dict[k] = v
                 continue
-            v_quant, quant_state = bnb.functional.quantize_nf4(v.cuda(), blocksize=64)
+            v_quant, quant_state = bnb.functional.quantize_nf4(v.to(device), blocksize=64)
             compressed_layer_state_dict[k] = v_quant
             for quant_state_k, quant_state_v in save_quant_state_to_dict(quant_state).items():
                 compressed_layer_state_dict[k + ".4bit." + quant_state_k] = quant_state_v
@@ -520,7 +527,7 @@ def compress_layer_state_dict(layer_state_dict, compression=None):
             if v.dim() < COMPRESS_MIN_DIM:
                 compressed_layer_state_dict[k] = v
                 continue
-            v_quant, quant_state = bnb.functional.quantize_blockwise(v.cuda(), blocksize=2048)
+            v_quant, quant_state = bnb.functional.quantize_blockwise(v.to(device), blocksize=2048)
             absmax = quant_state.absmax.clone().contiguous()
             code = quant_state.code.clone().contiguous()
             compressed_layer_state_dict[k] = v_quant
