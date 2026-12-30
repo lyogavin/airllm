@@ -566,6 +566,20 @@ def link_or_copy_file(src, dst):
     return 'copy'
 
 
+_SHARD_NUMBER_RE = re.compile(r'-(\d+)(?:-of-\d+)?\.[^.]+$')
+
+
+def _shard_number(filename):
+    """Return the shard number of a numbered checkpoint file, else None.
+
+    Numbered shards look like ``model-00001-of-00003.safetensors``. Auxiliary
+    files referenced by a checkpoint index (e.g. ``tensors/native-QB.safetensors``)
+    are not numbered shards, so they return None instead of raising ValueError.
+    """
+    match = _SHARD_NUMBER_RE.search(os.path.basename(filename))
+    return int(match.group(1)) if match else None
+
+
 def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitted_model_dir_name='splitted_model',
                           compression=None, layer_names=None, delete_original=False, repo_id=None, hf_token=None):
     """
@@ -646,8 +660,8 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
     # When two modules share a last shard, the longer prefix goes first so a nested cpu-resident
     # table is extracted before its parent decoder layer can swallow it.
     def _last_shard_of(layer):
-        nums = [int(v.split('-')[1]) for k, v in index.items()
-                if k.startswith(layer) and '-' in v and len(v.split('-')) > 1]
+        nums = [n for k, v in index.items() if k.startswith(layer)
+                for n in [_shard_number(v)] if n is not None]
         return max(nums) if nums else -1
 
     layers.sort(key=lambda layer: (_last_shard_of(layer), -len(layer)))
