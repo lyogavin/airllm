@@ -179,6 +179,7 @@ When initialize the model, we support the following configurations:
 * **hf_token**: huggingface token can be provided here if downloading gated models like: *meta-llama/Llama-2-7b-hf*
 * **prefetching**: prefetching to overlap the model loading and compute. By default, turned on. For now, only AirLLMLlama2 supports this.
 * **delete_original**: if you don't have too much disk space, you can set delete_original to true to delete the original downloaded hugging face model, only keep the transformed one to save half of the disk space. 
+* **disable_image_and_video_inputs**: for Qwen3.5 / Qwen3.8 dense VL checkpoints, set `True` for text-only inference. AirLLM skips loading the vision tower onto the accelerator and rejects image and video inputs. The default (`False`) loads the tower and keeps vision enabled.
 
 ## MacOS
 
