@@ -26,7 +26,7 @@ class TestRecordFromObj(unittest.TestCase):
     def test_prompt_completion(self):
         rec = record_from_obj({"prompt": "Q?", "completion": "A."})
         self.assertEqual(rec["text"], "Q?\nA.")
-        self.assertEqual(rec["mask_prefix"], "Q?")
+        self.assertEqual(rec["mask_prefix"], "Q?\n")
 
     def test_alpaca(self):
         rec = record_from_obj({
@@ -35,7 +35,7 @@ class TestRecordFromObj(unittest.TestCase):
             "output": "hello",
         })
         self.assertEqual(rec["text"], "Translate\nhola\nhello")
-        self.assertEqual(rec["mask_prefix"], "Translate\nhola")
+        self.assertEqual(rec["mask_prefix"], "Translate\nhola\n")
 
     def test_messages(self):
         rec = record_from_obj({

@@ -18,6 +18,7 @@ if "airllm" not in sys.modules:
     sys.modules["airllm"] = _pkg
 
 from airllm.chunked_ce import chunked_linear_cross_entropy
+from airllm.lora_data import encode_record, record_from_obj
 from airllm.lora_linear import (
     LoRALinear,
     LoRAPackedExperts,
@@ -27,6 +28,35 @@ from airllm.lora_linear import (
     lora_state_dict,
     load_lora_state_dict,
 )
+
+
+class TestCompletionLabels(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from tokenizers import Tokenizer, models, pre_tokenizers
+        from transformers import PreTrainedTokenizerFast
+
+        vocab = {"assistant": 0, ":": 1, "Ġ": 2, "ĠHello": 3, "Ġworld": 4,
+                 "Translate": 5, "Ċ": 6, "Hello": 7}
+        backend = Tokenizer(models.WordLevel(vocab))
+        backend.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+        cls.tokenizer = PreTrainedTokenizerFast(tokenizer_object=backend)
+
+    def test_leading_space_merged_into_first_answer_token(self):
+        record = record_from_obj({"messages": [{"role": "assistant", "content": "Hello world"}]})
+        ids, _, labels = encode_record(self.tokenizer, record, 16, "cpu")
+        self.assertEqual(ids.tolist(), [[0, 1, 3, 4]])
+        self.assertEqual(labels.tolist(), [[-100, -100, 3, 4]])
+
+    def test_separator_is_not_a_completion_token(self):
+        record = record_from_obj({"prompt": "Translate", "completion": "Hello"})
+        _, _, labels = encode_record(self.tokenizer, record, 16, "cpu")
+        self.assertEqual(labels.tolist(), [[-100, -100, 7]])
+
+    def test_truncated_answer_does_not_train_on_prompt(self):
+        record = record_from_obj({"prompt": "Translate", "completion": "Hello"})
+        with self.assertRaisesRegex(ValueError, "completion"):
+            encode_record(self.tokenizer, record, 2, "cpu")
 
 
 class TestLoRALinear(unittest.TestCase):
