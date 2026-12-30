@@ -692,6 +692,12 @@ class AirLLMBaseModel:
             except FileNotFoundError:
                 # Not every checkpoint of a given architecture ships every optional module.
                 continue
+            try:
+                self.model.get_submodule(name)
+            except AttributeError:
+                # The model class does not build this module (e.g. an MTP head the checkpoint
+                # ships but transformers ignores on load); there is nothing to place.
+                continue
             self.move_layer_to_device(state_dict)
 
     def _cpu_resident_names(self):

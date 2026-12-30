@@ -566,6 +566,151 @@ def link_or_copy_file(src, dst):
     return 'copy'
 
 
+def layer_ids_for_prefix(keys, layer_prefix):
+    """The decoder-layer indices whose key path contains ``layer_prefix`` as whole
+    components, immediately followed by an integer component.
+
+    Whole-component matching is what makes layer counting correct for nested
+    checkpoints. A *substring* test treats ``model.layers`` as present inside
+    ``language_model.layers`` (and inside ``model.language_model.layers``), so
+    VLM-style indexes matched keys whose fixed dot-position segment was the word
+    ``layers`` instead of a layer number::
+
+        ValueError: invalid literal for int() with base 10: 'layers'
+
+    With component matching a flat ``model.layers`` prefix no longer matches a
+    nested ``model.language_model.layers`` stack, and whenever the prefix does
+    match, the layer index is the component right after it -- no matter how
+    deeply the stack is nested under wrapper modules.
+    """
+    prefix_parts = [part for part in layer_prefix.split('.') if part]
+    if not prefix_parts:
+        return set()
+    width = len(prefix_parts)
+    found = set()
+    for key in keys:
+        parts = key.split('.')
+        for i in range(len(parts) - width):
+            if parts[i:i + width] == prefix_parts:
+                if parts[i + width].isdigit():
+                    found.add(int(parts[i + width]))
+                break
+    return found
+
+
+def _discover_layer_prefix(keys):
+    """Find the ``<path>.layers`` decoder stack in a checkpoint's keys.
+
+    Used when the configured ``layer_prefix`` matches nothing at all: a VLM
+    nests the language model under a wrapper module (Gemma 4 stores its decoder
+    at ``model.language_model.layers`` and its vision tower at
+    ``model.vision_tower.encoder.layers``). Returns the prefix of the stack that
+    looks most like the streamed language model, or ``None`` when no key has a
+    ``*.layers.<int>`` shape.
+    """
+    candidates = {}
+    for key in keys:
+        parts = key.split('.')
+        for i in range(len(parts) - 1):
+            if parts[i] == 'layers' and parts[i + 1].isdigit():
+                candidates.setdefault('.'.join(parts[:i + 1]), set()).add(int(parts[i + 1]))
+    if not candidates:
+        return None
+
+    def score(prefix):
+        low = prefix.lower()
+        # The streamed stack is the language model, not a vision/audio tower that
+        # also names its blocks "layers".
+        tower = any(tok in low for tok in ('vision', 'audio', 'encoder', 'projector'))
+        language_model = ('language_model' in low or 'text_model' in low
+                          or low.startswith('lm.') or '.lm.' in low)
+        # Prefer a prefix naming a language model, then the largest stack (the
+        # decoder is by far the biggest layer-by-layer streamed module), then the
+        # shortest prefix; sort lexicographically as a last tie-break so the
+        # choice never depends on the index's key order.
+        return (language_model and not tower, len(candidates[prefix]), -len(prefix), prefix)
+
+    return max(candidates, key=score)
+
+
+def _module_exists(keys, module):
+    """True when some checkpoint key lives under the module path ``module``."""
+    if not module:
+        return False
+    needle = module + '.'
+    return any(key.startswith(needle) for key in keys)
+
+
+def align_layer_names(layer_names, keys):
+    """Point ``layer_names`` at the decoder stack actually present in the
+    checkpoint, and return that stack's layer indices.
+
+    A standard ``model.layers`` checkpoint is left untouched. When the configured
+    ``layer_prefix`` matches no key -- a VLM-style checkpoint nesting the language
+    model under a wrapper module (Gemma 4: ``model.language_model.layers``) -- the
+    real stack is discovered, ``embed`` / ``norm`` / ``lm_head`` are retargeted
+    next to it, and the top-level modules outside the stack (vision tower,
+    projector, extra norms) are appended to ``resident`` so their weights get
+    their own shards and stay memory-resident instead of being dropped.
+
+    ``layer_names`` is mutated in place: ``AirLLMBaseModel`` hands its own
+    ``layer_names_dict`` in here and must see the retargeted names when it
+    instantiates the model and installs the streaming hooks afterwards.
+    """
+    keys = list(keys)
+    prefix = layer_names.get('layer_prefix') or 'model.layers'
+    ids = layer_ids_for_prefix(keys, prefix)
+    if ids:
+        return ids
+
+    discovered = _discover_layer_prefix(keys)
+    if discovered is None:
+        return ids
+
+    layer_names['layer_prefix'] = discovered
+    # ``discovered`` always ends in ".layers" (it was built from key parts), so
+    # the parent module is everything before that suffix.
+    parent = discovered[: -len('.layers')]
+
+    def retarget(role, candidates):
+        if _module_exists(keys, layer_names.get(role)):
+            return
+        for candidate in candidates:
+            if _module_exists(keys, candidate):
+                layer_names[role] = candidate
+                return
+
+    retarget('embed', [f'{parent}.embed_tokens', 'model.embed_tokens', 'embed_tokens'])
+    retarget('norm', [f'{parent}.norm', 'model.norm', 'norm'])
+    retarget('lm_head', ['lm_head', f'{parent}.lm_head', 'model.lm_head'])
+
+    # Modules outside the discovered stack still need their weights on disk: keep
+    # them resident rather than dropping them.
+    resident = list(layer_names.get('resident', []))
+    claimed = [layer_names[role] for role in ('embed', 'norm', 'lm_head')
+               if layer_names.get(role)]
+    for key in keys:
+        if key.startswith(discovered + '.'):
+            continue  # part of the streamed decoder stack
+        if key.startswith(parent + '.'):
+            head = key[len(parent) + 1:].split('.', 1)[0]
+            if head in ('layers', 'embed_tokens', 'norm', 'lm_head'):
+                continue  # covered by the decoder stack or a claimed role
+            module = f'{parent}.{head}'
+        else:
+            parts = key.split('.')
+            module = (parts[0] + '.' + parts[1]) if parts[0] == 'model' and len(parts) > 1 else parts[0]
+        if any(module == name or module.startswith(name + '.') or name.startswith(module + '.')
+               for name in claimed):
+            continue
+        if module not in resident:
+            resident.append(module)
+    if resident:
+        layer_names['resident'] = resident
+
+    return layer_ids_for_prefix(keys, layer_names['layer_prefix'])
+
+
 def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitted_model_dir_name='splitted_model',
                           compression=None, layer_names=None, delete_original=False, repo_id=None, hf_token=None):
     """
@@ -613,23 +758,40 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
             f"model.safetensors(.index.json) or pytorch_model.bin(.index.json).")
 
     if layer_names is None:
-        n_layers = len(set([int(k.split('.')[2]) for k in index.keys() if 'model.layers' in k]))
-    else:
-        n_layers = len(set([int(k[len(layer_names['layer_prefix']):].split('.')[1]) for k in index.keys() if layer_names['layer_prefix'] in k]))
+        layer_names = {'embed': 'model.embed_tokens',
+                       'layer_prefix': 'model.layers',
+                       'norm': 'model.norm',
+                       'lm_head': 'lm_head'}
 
-    if layer_names is None:
-        layers = ['model.embed_tokens.'] + [f'model.layers.{i}.' for i in range(n_layers)] + ['model.norm.', 'lm_head.']
-    else:
-        layers = [layer_names['embed']] + [f'{layer_names["layer_prefix"]}.{i}' for i in range(n_layers)] + [layer_names['norm'], layer_names['lm_head']]
+    # Point layer_names at the decoder stack that actually exists in the
+    # checkpoint. Standard model.layers layouts are left untouched; nested
+    # VLM-style layouts (Gemma 4: model.language_model.layers plus a vision
+    # tower) are retargeted, and the caller's dict is mutated in place so that
+    # AirLLMBaseModel streams exactly the modules written here.
+    layer_ids = align_layer_names(layer_names, index.keys())
+    if not layer_ids:
+        raise ValueError(
+            f"Could not find any decoder layers in the checkpoint under "
+            f"{checkpoint_path}: no weight key matches "
+            f"'{layer_names['layer_prefix']}.<n>...'. First keys: "
+            f"{list(index.keys())[:3]}")
 
-        if 'rotary_pos_emb' in layer_names:
-            layers = [layer_names['rotary_pos_emb']] + layers
-        # Modules that are not part of the streamed sequence but still need their weights on disk,
-        # e.g. a multimodal model's vision tower / projector, or extra top-level norms. They get
-        # their own shard and are loaded once and kept resident.
-        layers = layers + list(layer_names.get('resident', []))
-        layers = layers + cpu_resident_module_names(layer_names, index.keys())
-        layers = [l + "." for l in layers]
+    # max+1 keeps a non-zero first index addressable; empty slots are dropped
+    # below together with the other modules that carry no weights.
+    n_layers = max(layer_ids) + 1
+
+    layers = ([layer_names['embed']]
+              + [f'{layer_names["layer_prefix"]}.{i}' for i in range(n_layers)]
+              + [layer_names['norm'], layer_names['lm_head']])
+
+    if 'rotary_pos_emb' in layer_names:
+        layers = [layer_names['rotary_pos_emb']] + layers
+    # Modules that are not part of the streamed sequence but still need their weights on disk,
+    # e.g. a multimodal model's vision tower / projector, or extra top-level norms. They get
+    # their own shard and are loaded once and kept resident.
+    layers = layers + list(layer_names.get('resident', []))
+    layers = layers + cpu_resident_module_names(layer_names, index.keys())
+    layers = [l + "." for l in layers]
 
     # Drop layers that have no weights in the checkpoint. This happens for tied embeddings,
     # where lm_head shares storage with embed_tokens and has no entry of its own. Without this we
