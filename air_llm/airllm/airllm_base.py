@@ -84,7 +84,8 @@ class AirLLMBaseModel:
     def __init__(self, model_local_path_or_repo_id, device=None, dtype=None, max_seq_len=512,
                  layer_shards_saving_path=None, profiling_mode=False, compression=None,
                  hf_token=None, prefetching=True, delete_original=False,
-                 install_hooks=True, load_resident=True, clean_memory_per_layer=True):
+                 install_hooks=True, load_resident=True, clean_memory_per_layer=True,
+                 clean_memory_every_n_layers=None):
         """
         Parameters
         ----------
@@ -125,6 +126,10 @@ class AirLLMBaseModel:
             this costs seconds per generated token. False makes decoding several times faster
             for small and mid-size models, at the cost of a somewhat higher peak VRAM because the
             CUDA cache is no longer emptied between layers.
+        clean_memory_every_n_layers: int, optional
+            if set, limits how often ``clean_memory()`` runs to once every N streamed layers
+            (e.g. ``4`` flushes every 4 layers; ``0`` or negative disables flushing). When
+            ``None`` (default), falls back to ``clean_memory_per_layer`` (1 if True, 0 if False).
         """
 
         self.profiling_mode = profiling_mode
@@ -141,6 +146,8 @@ class AirLLMBaseModel:
 
         self.compression = compression
         self.clean_memory_per_layer = clean_memory_per_layer
+        self.clean_memory_every_n_layers = clean_memory_every_n_layers
+        self._cache_flush_counter = 0
         self.hf_token = hf_token
 
         restore_relocated_transformers_symbols()
@@ -923,8 +930,17 @@ class AirLLMBaseModel:
                 set_module_tensor_to_device(self.model, param_name, 'meta')
         else:
             module.to('meta')
-        if self.clean_memory_per_layer:
-            clean_memory()
+
+        flush_interval = (
+            self.clean_memory_every_n_layers
+            if self.clean_memory_every_n_layers is not None
+            else (1 if self.clean_memory_per_layer else 0)
+        )
+        if flush_interval > 0:
+            self._cache_flush_counter += 1
+            if self._cache_flush_counter >= flush_interval:
+                clean_memory()
+                self._cache_flush_counter = 0
         return output
 
     # ---- delegation to the underlying transformers model ------------------------------------
