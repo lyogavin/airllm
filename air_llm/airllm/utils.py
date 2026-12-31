@@ -1,4 +1,5 @@
 import gc
+import importlib
 import json
 import os
 import re
@@ -28,15 +29,20 @@ from safetensors.torch import load_file, save_file
 from .persist import ModelPersister
 
 
-try:
-    import bitsandbytes as bnb
-
-    bitsandbytes_installed = True
-except ImportError:
-    bitsandbytes_installed = False
-
-
 import huggingface_hub
+
+
+def require_bitsandbytes():
+    """Load the optional backend when compression needs it, preserving import errors."""
+    try:
+        return importlib.import_module('bitsandbytes')
+    except (ImportError, OSError, RuntimeError) as exc:
+        raise ImportError(
+            'AirLLM compression requires a working bitsandbytes installation compatible '
+            'with your PyTorch build and GPU backend (CUDA or ROCm). '
+            'For uncompressed checkpoints, use compression=None without bitsandbytes. '
+            'Already-compressed layer shards still require bitsandbytes.'
+        ) from exc
 
 
 # replacement for bnb quantstat.as_dict(True), until the bug is fixed....
@@ -64,6 +70,7 @@ def save_quant_state_to_dict(self, packed=True):
     if not packed:
         return qs_dict
 
+    bnb = require_bitsandbytes()
     qs_packed_dict = {k: v for k, v in qs_dict.items() if isinstance(v, torch.Tensor)}
     non_tensor_dict = {k: v for k, v in qs_dict.items() if not isinstance(v, torch.Tensor)}
     qs_packed_dict["quant_state." + "bitsandbytes__" + self.quant_type] = bnb.utils.pack_dict_to_tensor(non_tensor_dict)
@@ -102,44 +109,32 @@ def default_device():
 
 
 def uncompress_layer_state_dict(layer_state_dict):
-    uncompressed_layer_state_dict = None
-    if any(['4bit' in k for k in layer_state_dict.keys()]):
-        uncompressed_layer_state_dict = {}
-        for k, v in layer_state_dict.items():
-            if '4bit' not in k:
-                # only this tensor's own quant state: a bare ``startswith(k)`` also matched
-                # longer names sharing the prefix (e.g. ``w`` and ``w2``)
-                quant_state_dict = {kk[len(k):]: kv for kk, kv in layer_state_dict.items()
-                                    if kk.startswith(k + '.4bit.')}
-                if not quant_state_dict:
-                    # stored as is (1-D tensors are not compressed, see compress_layer_state_dict)
-                    uncompressed_layer_state_dict[k] = v
-                    continue
-                quant_state = bnb.functional.QuantState.from_dict(qs_dict=quant_state_dict, device="cuda")
+    # Only a tensor with matching AirLLM quantization metadata needs the backend.
+    compressed_keys = [key for key in layer_state_dict
+                       if key + '.4bit.absmax' in layer_state_dict or key + '.8bit.absmax' in layer_state_dict]
+    if not compressed_keys:
+        return layer_state_dict
 
-                dqv = bnb.functional.dequantize_nf4(v.cuda(), quant_state)
-                uncompressed_layer_state_dict[k] = dqv
-        del layer_state_dict
-    elif any(['8bit' in k for k in layer_state_dict.keys()]):
-        uncompressed_layer_state_dict = {}
-        for k, v in layer_state_dict.items():
-            if '8bit' not in k:
-                if k + ".8bit.absmax" not in layer_state_dict:
-                    uncompressed_layer_state_dict[k] = v  # stored as is (1-D tensor)
-                    continue
-
-                absmax = layer_state_dict[k + ".8bit.absmax"]
-                code = layer_state_dict[k + ".8bit.code"]
-
-                dqv = bnb.functional.dequantize_blockwise(v.cuda(),
-                                                          bnb.functional.QuantState(absmax=absmax.cuda(),
-                                                                                    code=code.cuda(),
-                                                                                    blocksize=2048,
-                                                                                    dtype=torch.float16))
-                uncompressed_layer_state_dict[k] = dqv
-        del layer_state_dict
-
-    return layer_state_dict if uncompressed_layer_state_dict is None else uncompressed_layer_state_dict
+    bnb = require_bitsandbytes()
+    restored = layer_state_dict.copy()
+    for key in compressed_keys:
+        packed = layer_state_dict[key].cuda()
+        if key + '.4bit.absmax' in layer_state_dict:
+            prefix = key + '.4bit.'
+            quant_state_dict = {name[len(key):]: restored.pop(name) for name in layer_state_dict
+                                if name.startswith(prefix)}
+            quant_state = bnb.functional.QuantState.from_dict(qs_dict=quant_state_dict, device="cuda")
+            restored[key] = bnb.functional.dequantize_nf4(packed, quant_state)
+        else:
+            absmax = restored.pop(key + '.8bit.absmax')
+            code = restored.pop(key + '.8bit.code')
+            # Legacy shards imply FP16; new shards retain the source dtype.
+            dtype_marker = restored.pop(key + '.8bit.dtype', None)
+            dtype = dtype_marker.dtype if dtype_marker is not None else torch.float16
+            quant_state = bnb.functional.QuantState(absmax=absmax.cuda(), code=code.cuda(),
+                                                    blocksize=2048, dtype=dtype)
+            restored[key] = bnb.functional.dequantize_blockwise(packed, quant_state)
+    return restored
 
 
 # Qwen4-Exp / Flash-Next stores the ~51B PLE n-gram table as ``*.ngram_embedding.shard_N.weight``.
@@ -503,6 +498,8 @@ COMPRESS_MIN_DIM = 2
 
 
 def compress_layer_state_dict(layer_state_dict, compression=None):
+    if compression is not None:
+        bnb = require_bitsandbytes()
     compressed_layer_state_dict = None
     if compression == '4bit':
         compressed_layer_state_dict = {}
@@ -526,6 +523,7 @@ def compress_layer_state_dict(layer_state_dict, compression=None):
             compressed_layer_state_dict[k] = v_quant
             compressed_layer_state_dict[k + ".8bit.absmax"] = absmax
             compressed_layer_state_dict[k + ".8bit.code"] = code
+            compressed_layer_state_dict[k + ".8bit.dtype"] = torch.empty(0, dtype=quant_state.dtype)
 
     return compressed_layer_state_dict if compressed_layer_state_dict is not None else layer_state_dict
 
@@ -573,7 +571,7 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
     """
 
     if compression is not None:
-        assert bitsandbytes_installed, f"when using compression bitsandbytes has to be installed."
+        require_bitsandbytes()
         splitted_model_dir_name = splitted_model_dir_name + "." + compression
 
     checkpoint_path = Path(checkpoint_path)
