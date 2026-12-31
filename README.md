@@ -180,6 +180,32 @@ When initialize the model, we support the following configurations:
 * **prefetching**: prefetching to overlap the model loading and compute. By default, turned on. For now, only AirLLMLlama2 supports this.
 * **delete_original**: if you don't have too much disk space, you can set delete_original to true to delete the original downloaded hugging face model, only keep the transformed one to save half of the disk space. 
 
+### Experimental: fixed GPU expert slots for PhiMoE
+
+For uncompressed PhiMoE checkpoints with separate, numbered expert modules, opt in with
+`expert_cache_backend="slot"` and `expert_cache_gb=<GiB>` in `AutoModel.from_pretrained(...)`.
+This experimental backend requires Transformers 5 and a CUDA or ROCm device. It keeps dense
+weights on the GPU and copies routed experts from a host RAM bank into fixed slots, rather than
+reading experts from disk during generation. The default path is unchanged. This option is **not**
+for Kimi K3, Flash-Next, or other checkpoints that store their experts as packed 3D tensors.
+
+The slot budget limits the GPU cache, **not** the host bank or total VRAM. The host bank holds all
+experts in FP16/BF16, with two pinned staging slots and a 2 GiB host RAM reserve. AirLLM checks
+available RAM (and visible Linux cgroup v2 limits) before allocating the bank and reports an error
+if it won't fit. Phi-3.5-MoE-instruct needs a **75 GiB host bank**, or about **77.3 GiB of available
+RAM** including staging and reserve. GPU memory must also fit dense weights, scratch slots,
+and generation overhead. Reducing `expert_cache_gb` does not shrink the host bank.
+
+To compare the two paths on a machine with enough RAM, VRAM, and storage, run:
+
+```bash
+python air_llm/examples/benchmark_expert_cache.py --expert-cache-backend none --output-json /tmp/phimoe-stream.json
+python air_llm/examples/benchmark_expert_cache.py --expert-cache-backend slot --expert-cache-gb 0.75 --output-json /tmp/phimoe-slots.json
+```
+
+The benchmark pins the Phi-3.5-MoE-instruct checkpoint and records generated token IDs, timing,
+and peak memory. This checkpoint and its layer splits can together take roughly 156 GiB of disk.
+
 ## MacOS
 
 Just install airllm and run the code the same as on linux. See more in [Quick Start](#quickstart).
