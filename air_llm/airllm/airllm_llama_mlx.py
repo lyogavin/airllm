@@ -13,7 +13,7 @@ import mlx.nn as nn
 from sentencepiece import SentencePieceProcessor
 from .persist import ModelPersister
 import psutil
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, AutoModel, GenerationMixin, LlamaForCausalLM, GenerationConfig
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, AutoModel, GenerationMixin, GenerationConfig
 from .utils import clean_memory, load_layer, \
     find_or_create_local_splitted_path
 
@@ -61,6 +61,12 @@ def get_model_args_from_config(config):
     params["vocab_size"] = config.vocab_size
     params["norm_eps"] = config.rms_norm_eps
     params["rope_traditional"] = False
+    # FIX #368: respect rope_theta from the HF config instead of always
+    # falling back to 10000 in sanitize_config(). Llama 3.x ships
+    # rope_theta=500000; ignoring it corrupts all outputs.
+    rope_theta = getattr(config, "rope_theta", None)
+    if rope_theta is not None:
+        params["rope_theta"] = rope_theta
 
     sconfig = sanitize_config(params)
 
@@ -182,6 +188,23 @@ def sample(logits, temperature=0):
     else:
         return mx.random.categorical(logits * (1 / temperature))
 
+
+def _coerce_to_mlx_array(x):
+    """Convert common tokenizer outputs to an MLX array for embedding lookup."""
+    if isinstance(x, mx.array):
+        return x
+
+    try:
+        import torch
+    except ImportError:
+        torch = None
+
+    if torch is not None and isinstance(x, torch.Tensor):
+        x = x.detach().cpu().numpy()
+
+    return mx.array(x)
+
+
 class AirLLMLlamaMlx:
 
     # customize layer names here
@@ -242,6 +265,21 @@ class AirLLMLlamaMlx:
         self.tokenizer = self.get_tokenizer(hf_token=hf_token)
 
 
+    def load_lm_head_weights(self):
+        """Return the weights for the output projection.
+
+        Models with tied input/output embeddings (config.tie_word_embeddings) have no lm_head
+        entry in the checkpoint, so the splitter writes no lm_head shard for them. In that case
+        the output projection shares the token embedding matrix, so load it from the embed shard.
+        """
+        persister = ModelPersister.get_model_persister()
+        lm_head_shard = Path(self.checkpoint_path) / (self.layer_names_dict['lm_head'] + ".mlx.npz")
+        if lm_head_shard.exists():
+            return persister.load_model(self.layer_names_dict['lm_head'], self.checkpoint_path)['output']
+        if not getattr(self.config, "tie_word_embeddings", False):
+            raise FileNotFoundError(f"lm_head shard not found: {lm_head_shard}")
+        return persister.load_model(self.layer_names_dict['embed'], self.checkpoint_path)['tok_embeddings']
+
     def get_tokenizer(self, hf_token=None):
         if hf_token is not None:
             return AutoTokenizer.from_pretrained(self.model_local_path, token=hf_token, trust_remote_code=True)
@@ -250,6 +288,7 @@ class AirLLMLlamaMlx:
 
 
     def generate(self, x, temperature=0, max_new_tokens=None, **kwargs):
+        x = _coerce_to_mlx_array(x)
         tokens = []
         for token in self.model_generate(x, temperature=temperature):
             tokens.append(token)
@@ -339,7 +378,7 @@ class AirLLMLlamaMlx:
         self.record_memory('before_lmhead')
         self.output = nn.Linear(self.model_args.dim, self.model_args.vocab_size, bias=False)
         self.output.update(
-            ModelPersister.get_model_persister().load_model(self.layer_names_dict['lm_head'], self.checkpoint_path)['output']
+            self.load_lm_head_weights()
         )
         y = self.output(x[:, -1])
         # force execution
@@ -424,7 +463,7 @@ class AirLLMLlamaMlx:
 
             if not self.test_nonlayered:
                 self.output = nn.Linear(self.model_args.dim, self.model_args.vocab_size, bias=False)
-                self.output.update(ModelPersister.get_model_persister().load_model(self.layer_names_dict['lm_head'], self.checkpoint_path)['output'])
+                self.output.update(self.load_lm_head_weights())
             y = sample(self.output(x[:, -1]))
 
             # force execution

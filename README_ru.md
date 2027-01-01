@@ -8,89 +8,94 @@
 
 [**Быстрый старт**](#быстрый-старт) |
 [**Настройки**](#настройки) |
-[**MacOS**](#macos) |
-[**Примеры notebook**](#пример-python-notebook) |
-[**FAQ**](#faq)
+[**macOS**](#macos) |
+[**Примеры в блокнотах**](#блокноты-с-примерами-на-python) |
+[**Частые вопросы**](#частые-вопросы)
 
-**AirLLM** сильно снижает потребление памяти при инференсе: модели на **70B** параметров можно запускать на одной GPU с **4 GB** — без квантизации, дистилляции и прунинга. Даже **Llama 3.1 405B** — на **8 GB**, **DeepSeek-V3 (671B)** — примерно на **12 GB**, а **Kimi K3 (2.8T)** — крупнейшая открытая модель на сегодня — **менее чем на 4 GB**, потому что sparse MoE-модели подгружают экспертов по одному, а не весь слой сразу.
+**AirLLM** снижает расход памяти при инференсе. Языковую модель с 70 млрд параметров можно запустить на одной видеокарте с 4 ГБ памяти без квантования, дистилляции и прореживания. Для **Kimi K3 (2,8 трлн параметров)**, крупнейшей на момент выпуска модели с открытым кодом, нужно **меньше 4 ГБ**, для **Qwen3.8-Flash-Next (125 млрд)** — **6 ГБ**, а для **DeepSeek-V3 (671 млрд)** — **около 12 ГБ**. Теперь на видеокартах с небольшим объёмом памяти можно и обучать крупные модели. Для дообучения **Qwen3.8-Flash-Next (125 млрд)** достаточно **менее 6 ГБ**.
 
-<a href="https://github.com/lyogavin/airllm/stargazers">![GitHub Repo stars](https://img.shields.io/github/stars/lyogavin/airllm?style=social)</a>
-[![Downloads](https://static.pepy.tech/personalized-badge/airllm?period=total&units=international_system&left_color=grey&right_color=blue&left_text=downloads)](https://pepy.tech/project/airllm)
+<a href="https://github.com/lyogavin/airllm/stargazers">![Звёзды на GitHub](https://img.shields.io/github/stars/lyogavin/airllm?style=social)</a>
+[![Скачивания](https://static.pepy.tech/personalized-badge/airllm?period=total&units=international_system&left_color=grey&right_color=blue&left_text=downloads)](https://pepy.tech/project/airllm)
 
-[![Code License](https://img.shields.io/badge/Code%20License-Apache_2.0-green.svg)](https://github.com/LianjiaTech/BELLE/blob/main/LICENSE)
-[![Generic badge](https://img.shields.io/badge/wechat-Anima-brightgreen?logo=wechat)](https://static.aicompose.cn/static/wecom_barcode.png?t=1671918938)
+[![Лицензия на код](https://img.shields.io/badge/Code%20License-Apache_2.0-green.svg)](LICENSE)
+[![WeChat](https://img.shields.io/badge/wechat-Anima-brightgreen?logo=wechat)](https://static.aicompose.cn/static/wecom_barcode.png?t=1671918938)
 [![Discord](https://img.shields.io/discord/1175437549783760896?logo=discord&color=7289da
 )](https://discord.gg/2xffU5sn)
 [![PyPI - AirLLM](https://img.shields.io/pypi/format/airllm?logo=pypi&color=3571a3)
 ](https://pypi.org/project/airllm/)
-[![Website](https://img.shields.io/website?up_message=blog&url=https%3A%2F%2Fmedium.com%2F%40lyo.gavin&logo=medium&color=black)](https://medium.com/@lyo.gavin)
-[![Website](https://img.shields.io/badge/Gavin_Li-Blog-blue)](https://gavinliblog.com)
-[![Support me on Patreon](https://img.shields.io/endpoint.svg?url=https%3A%2F%2Fshieldsio-patreon.vercel.app%2Fapi%3Fusername%3Dgavinli%26type%3Dpatrons&style=flat)](https://patreon.com/gavinli)
+[![Блог на Medium](https://img.shields.io/website?up_message=blog&url=https%3A%2F%2Fmedium.com%2F%40lyo.gavin&logo=medium&color=black)](https://medium.com/@lyo.gavin)
+[![Блог Гэвина Ли](https://img.shields.io/badge/Gavin_Li-Blog-blue)](https://gavinliblog.com)
+[![Поддержать автора на Patreon](https://img.shields.io/endpoint.svg?url=https%3A%2F%2Fshieldsio-patreon.vercel.app%2Fapi%3Fusername%3Dgavinli%26type%3Dpatrons&style=flat)](https://patreon.com/gavinli)
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/lyogavin?logo=GitHub&color=lightgray)](https://github.com/sponsors/lyogavin)
 
-## Рекомендации по AI-агентам
+## Рекомендуемые ИИ-инструменты
 
-* [Best AI Game Sprite Generator](https://godmodeai.co)
+* [Лучший ИИ-генератор игровых спрайтов](https://godmodeai.co)
 
-* [Best AI Facial Expression Editor](https://crazyfaceai.com)
-
-* [Bloome — build & run AI agent teams in the cloud, zero setup](https://bloome.im/app?ref=G6BYnov0&utm_medium=github&utm_source=lyogavin-airllm-ivor-202606)
+* [Лучший ИИ-редактор выражений лица](https://crazyfaceai.com)
 
 ## Обновления
+[2026/09] Добавлена поддержка **обучения**. Замороженные веса загружаются по одному слою, а адаптеры остаются в памяти GPU. Для обучения **Qwen3.8-Flash-Next (125B)** требуется **менее 6 ГБ** (RTX 3060 Ti), а для **Qwen3.8-27B** при длине последовательности 512 токенов — **около 2 ГБ**. См. раздел [«Обучение»](#обучение).
 
-[2026/07] Поддержка **Kimi K3 (2.8T)**: крупнейшая open-source модель на одной карте в **3.72 GB** VRAM (замер end-to-end на RTX 6000 Ada). Per-expert streaming загружает только тех экспертов, к которым токен реально роутится. У K3 три своих требования: `pip install compressed-tensors flash-attn` (код модели требует flash attention независимо от ваших настроек), сборка torch под CUDA 12 (готовых wheel flash-attn для CUDA 13 пока нет) и `transformers` 4.56.x (remote code не грузится на 5.x).
+[2026/08] Добавлена поддержка **Qwen3.8-Flash-Next**. Флагманская MoE-модель Qwen со 125 млрд параметров (`Qwen4ExpForConditionalGeneration`) и таблицей эмбеддингов n-грамм примерно на 51 млрд параметров занимает **5,95 ГБ** видеопамяти. Это результат полного прогона на одной RTX 4090. Файл таблицы n-грамм отображается в адресное пространство основного компьютера (достаточно 64 ГБ ОЗУ), а слои декодера загружаются поочерёдно. Нужна сборка `transformers` со встроенной поддержкой `qwen4_exp` (на момент публикации — `pip install git+https://github.com/huggingface/transformers.git`) и около 360 ГБ места на диске для весов. Параметр `delete_original=True` позволяет удалить исходные файлы после разбиения модели на слои.
 
-[2026/06] **v3.0**: поддержка FP8 + свежие модели. **DeepSeek-V3 (671B) на ~12 GB** и **Qwen3-235B на ~3 GB**, плюс Qwen3, Llama 3.x/4, DeepSeek V2/V3, Phi-4, Gemma и другие — всё через один `AutoModel`.
+[2026/08] Добавлена поддержка **Qwen3.8-27B**. Новая плотная зрительно-языковая модель Qwen (Gated DeltaNet и Gated Attention, встроенная обработка изображений) занимает **3,33 ГБ** видеопамяти по результатам полного прогона на одной RTX 3090. Требуется `transformers` версии 5.8 или новее.
 
-[2024/08/20] v2.11.0: поддержка Qwen2.5
+[2026/07] Добавлена поддержка **Kimi K3 (2,8 трлн параметров)**. Для запуска крупнейшей открытой модели достаточно одной видеокарты с **3,72 ГБ** свободной видеопамяти. Замер сделан при полном прогоне на одной RTX 6000 Ada. Для каждого токена загружаются только те эксперты, к которым его направляет модель. У K3 три особых требования. Установите зависимости командой `pip install compressed-tensors flash-attn`, поскольку код модели всегда использует FlashAttention. Нужна сборка torch для CUDA 12, так как на момент публикации готового пакета flash-attn для CUDA 13 ещё не было. Используйте `transformers` 4.56.x, поскольку код из репозитория модели не загружается в версии 5.x.
 
-[2024/08/18] v2.10.1: инференс на CPU. Поддержка non-sharded моделей. Спасибо @NavodPeiris!
+[2026/06] В **v3.0** добавлена поддержка формата FP8 и новых моделей. Для запуска **DeepSeek-V3 (671B) нужно около 12 ГБ**, а для **Qwen3-235B — около 3 ГБ**. Через единый интерфейс `AutoModel` также доступны Qwen3, Llama 3.x/4, DeepSeek V2/V3, Phi-4, Gemma и другие модели.
 
-[2024/07/30] Поддержка Llama3.1 **405B** ([example notebook](https://colab.research.google.com/github/lyogavin/airllm/blob/main/air_llm/examples/run_llama3.1_405B.ipynb)). Поддержка квантизации **8bit/4bit**.
+[2024/08/20] В версии 2.11.0 добавлена поддержка Qwen2.5.
 
-[2024/04/20] Нативная поддержка Llama3. Llama3 70B на одной 4 GB GPU.
+[2024/08/18] В версии 2.10.1 появились инференс на CPU и поддержка моделей, не разбитых на части. Спасибо @NavodPeiris за эту работу!
 
-[2023/12/25] v2.8.2: MacOS — запуск LLM на 70B.
+[2024/07/30] Добавлена поддержка Llama 3.1 **405B** ([пример в блокноте](https://colab.research.google.com/github/lyogavin/airllm/blob/main/air_llm/examples/run_llama3.1_405B.ipynb)) и **8- и 4-битного квантования**.
 
-[2023/12/20] v2.7: AirLLMMixtral.
+[2024/04/20] AirLLM поддерживает Llama 3 без дополнительных настроек. Llama 3 70B можно запустить на одной видеокарте с 4 ГБ памяти.
 
-[2023/12/20] v2.6: AutoModel — автоопределение типа модели, класс указывать не нужно.
+[2023/12/25] В версии 2.8.2 появилась возможность запускать языковые модели с 70 млрд параметров в macOS.
 
-[2023/12/18] v2.5: prefetching (перекрытие загрузки модели и compute). ~10% ускорение.
+[2023/12/20] В версии 2.7 добавлена поддержка AirLLMMixtral.
 
-[2023/12/03] поддержка **ChatGLM**, **QWen**, **Baichuan**, **Mistral**, **InternLM**!
+[2023/12/20] В версии 2.6 появился AutoModel. Он автоматически определяет тип модели, поэтому при инициализации больше не нужно указывать её класс.
 
-[2023/12/02] поддержка safetensors. Топ-10 моделей open llm leaderboard.
+[2023/12/18] В версии 2.5 появилась предзагрузка, позволяющая загружать модель одновременно с вычислениями. Прирост скорости составил 10 %.
 
-[2023/12/01] airllm 2.0. Compression: **ускорение runtime до 3x!**
+[2023/12/03] Добавлена поддержка **ChatGLM**, **QWen**, **Baichuan**, **Mistral** и **InternLM**!
 
-[2023/11/20] airllm — первый релиз!
+[2023/12/02] Добавлена поддержка safetensors. Теперь доступны все десять ведущих моделей из рейтинга Open LLM Leaderboard.
 
-## Star History
+[2023/12/01] В AirLLM 2.0 появилось сжатие моделей. **Инференс ускорился в три раза!**
+
+[2023/11/20] Первая версия AirLLM!
+
+## Звёзды на GitHub
 
 <a href="https://star-history.com/#lyogavin/airllm&Timeline">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/star-history-dark.png">
-    <img alt="Star History Chart" src="assets/star-history.png">
+    <img alt="График числа звёзд на GitHub" src="assets/star-history.png">
   </picture>
 </a>
 
 ## Содержание
 
 * [Быстрый старт](#быстрый-старт)
-* [Сжатие модели](#сжатие-модели---ускорение-инференса-в-3x)
+* [Сжатие модели](#сжатие-модели-и-ускорение-инференса-до-трёх-раз)
 * [Настройки](#настройки)
-* [Запуск на MacOS](#macos)
-* [Примеры notebook](#пример-python-notebook)
+* [Запуск в macOS](#macos)
+* [Чат-модели и потоковый вывод](#чат-модели-и-потоковый-вывод)
+* [Блокноты с примерами](#блокноты-с-примерами-на-python)
 * [Поддерживаемые модели](#поддерживаемые-модели)
+* [Обучение](#обучение)
 * [Благодарности](#благодарности)
-* [FAQ](#faq)
+* [Частые вопросы](#частые-вопросы)
 
 ## Быстрый старт
 
 ### 1. Установка пакета
 
-Сначала установите pip-пакет airllm:
+Установите пакет airllm с помощью pip.
 
 ```bash
 pip install airllm
@@ -98,22 +103,24 @@ pip install airllm
 
 ### 2. Инференс
 
-Затем инициализируйте модель через `AutoModel`, передайте Hugging Face repo ID или локальный путь — и вызывайте генерацию как у обычной transformer-модели.
+При инициализации модели укажите идентификатор репозитория на Hugging Face или локальный путь. В примере ниже AutoModel автоматически выбирает нужный класс модели, например AirLLMLlama2. Дальше с ней можно работать так же, как с обычной моделью из Transformers.
 
-(*При инициализации можно указать путь сохранения послойно разбитой модели через **layer_shards_saving_path**.*)
+*При инициализации AirLLMLlama2 можно указать в параметре **layer_shards_saving_path** каталог, в котором будут сохранены отдельные слои модели.*
 
 ```python
 from airllm import AutoModel
 
 MAX_LENGTH = 128
-# просто передайте hugging face repo id — работает почти с любой популярной моделью:
+# just pass a hugging face repo id — works with almost any popular model:
 model = AutoModel.from_pretrained("Qwen/Qwen3-32B")
 
-# тот же one-liner для больших моделей:
-#model = AutoModel.from_pretrained("Qwen/Qwen3-235B-A22B")     # 235B, ~3GB
-#model = AutoModel.from_pretrained("deepseek-ai/DeepSeek-V3")  # 671B, ~12GB
+# go bigger with the exact same one line:
+#model = AutoModel.from_pretrained("Qwen/Qwen3.8-27B")          # 27B dense VL, 3.33GB
+#model = AutoModel.from_pretrained("Qwen/Qwen3.8-Flash-Next")    # 125B MoE + 51B PLE, 5.95GB
+#model = AutoModel.from_pretrained("Qwen/Qwen3-235B-A22B")     # 235B, runs in ~3GB
+#model = AutoModel.from_pretrained("deepseek-ai/DeepSeek-V3")  # 671B, runs in ~12GB
 
-# или локальный путь...
+# or use a model's local path...
 #model = AutoModel.from_pretrained("/home/ubuntu/.cache/huggingface/hub/models--Qwen--Qwen3-32B/snapshots/...")
 
 input_text = [
@@ -129,7 +136,7 @@ input_tokens = model.tokenizer(input_text,
     padding=False)
 
 generation_output = model.generate(
-    input_tokens['input_ids'].cuda(),
+    input_tokens['input_ids'].to(model.device),
     max_new_tokens=20,
     use_cache=True,
     return_dict_in_generate=True)
@@ -141,69 +148,112 @@ print(output)
 ```
 
 
-Примечание: при инференсе исходная модель сначала разбирается и сохраняется по слоям. Убедитесь, что в кэше Hugging Face достаточно места на диске.
+При первом запуске инференса AirLLM разбивает исходную модель на слои и сохраняет их по отдельности. Убедитесь, что на диске с кешем Hugging Face достаточно свободного места.
 
 
-## Сжатие модели - ускорение инференса в 3x!
+## Сжатие модели и ускорение инференса до трёх раз
 
-Добавлено сжатие модели на основе block-wise quantization. Оно может **ускорить инференс до 3x** при **почти незаметной потере точности** (подробнее про метрики и почему block-wise quantization — в [этой статье](https://arxiv.org/abs/2212.09720)).
+Для сжатия модели используется блочное квантование. Оно позволяет **ускорить инференс** до **трёх раз** при **минимальной потере точности**. Результаты измерений и причины выбора блочного квантования описаны в [статье](https://arxiv.org/abs/2212.09720).
 
-![speed_improvement](https://github.com/lyogavin/airllm/blob/main/assets/airllm2_time_improvement.png?v=2&raw=true)
+![Ускорение инференса при сжатии модели](https://github.com/lyogavin/airllm/blob/main/assets/airllm2_time_improvement.png?v=2&raw=true)
 
-#### Как включить ускорение через compression
+#### Как включить сжатие модели
 
-* Шаг 1. Установите [bitsandbytes](https://github.com/TimDettmers/bitsandbytes): `pip install -U bitsandbytes`
-* Шаг 2. AirLLM ≥ 2.0.0: `pip install -U airllm`
-* Шаг 3. При инициализации передайте `compression` (`'4bit'` или `'8bit'`):
+* Шаг 1. Установите или обновите [bitsandbytes](https://github.com/TimDettmers/bitsandbytes) командой `pip install -U bitsandbytes`.
+* Шаг 2. Убедитесь, что версия airllm новее 2.0.0. Для обновления выполните `pip install -U airllm`.
+* Шаг 3. При инициализации модели передайте параметру compression значение '4bit' или '8bit'.
 
 ```python
 model = AutoModel.from_pretrained("garage-bAInd/Platypus2-70B-instruct",
-                     compression='4bit' # укажите '8bit' для 8-bit block-wise quantization
+                     compression='4bit' # specify '8bit' for 8-bit block-wise quantization
                     )
 ```
 
-#### Чем compression отличается от «обычной» quantization?
+#### Чем сжатие в AirLLM отличается от обычного квантования?
 
-Обычная quantization обычно квантизует и веса, и активации, чтобы реально ускориться. Из-за этого сложнее сохранить точность и обойти outliers на разных входах.
+Чтобы ускорить вычисления при обычном квантовании, как правило, приходится квантовать и веса, и активации. Поэтому сложнее сохранить точность и учесть влияние выбросов при разных входных данных.
 
-У нас узкое место — в основном загрузка с диска, поэтому достаточно уменьшить размер загружаемой модели. Квантизуем только веса — так проще сохранить точность.
+В AirLLM больше всего времени занимает чтение с диска. Достаточно уменьшить объём загружаемых данных, поэтому мы квантуем только веса. Это помогает сохранить точность.
 
 ## Настройки
 
-При инициализации модели поддерживаются:
+При инициализации модели можно задать следующие параметры.
 
-* **compression**: `4bit`, `8bit` — block-wise quantization; по умолчанию `None` (без сжатия)
-* **profiling_mode**: `True` — выводить тайминги; по умолчанию `False`
-* **layer_shards_saving_path**: опциональный путь для сохранения разбитой модели
-* **hf_token**: токен Hugging Face для gated-моделей, например *meta-llama/Llama-2-7b-hf*
-* **prefetching**: перекрытие загрузки модели и compute. По умолчанию включено. Сейчас поддерживается для AirLLMLlama2.
-* **delete_original**: если мало места на диске — `true`, чтобы удалить исходную HF-модель и оставить только преобразованную (экономия ~половины места).
+* **compression** — блочное квантование с разрядностью 4 бита (4bit) или 8 бит (8bit). По умолчанию используется None, то есть сжатие отключено.
+* **profiling_mode** — при значении True выводится время выполнения операций. По умолчанию — False.
+* **layer_shards_saving_path** — альтернативный каталог для сохранения модели после разбиения на слои.
+* **hf_token** — токен Hugging Face для скачивания моделей с ограниченным доступом, например *meta-llama/Llama-2-7b-hf*.
+* **prefetching** — предзагрузка следующих слоёв параллельно с вычислениями. Включена по умолчанию. Пока доступна только для AirLLMLlama2.
+* **delete_original** — при значении True после преобразования удаляются исходные файлы модели, скачанные с Hugging Face. На диске остаётся только преобразованная модель, что экономит примерно половину места.
 
-## MacOS
+## macOS
 
-Установите airllm и запускайте код так же, как на Linux. Подробнее — в [Быстром старте](#быстрый-старт).
+Установите airllm и запустите код так же, как в Linux. Подробнее см. в разделе [«Быстрый старт»](#быстрый-старт).
 
-* нужны [mlx](https://github.com/ml-explore/mlx?tab=readme-ov-file#installation) и torch
-* вероятно понадобится native Python — см. [здесь](https://stackoverflow.com/a/65432861/21230266)
-* поддерживается только [Apple silicon](https://support.apple.com/en-us/HT211814)
+* Убедитесь, что установлены [mlx](https://github.com/ml-explore/mlx?tab=readme-ov-file#installation) и torch.
+* Возможно, понадобится версия Python для вашей архитектуры. Подробнее об этом читайте [здесь](https://stackoverflow.com/a/65432861/21230266).
+* Поддерживаются только компьютеры Mac с процессорами [Apple silicon](https://support.apple.com/en-us/HT211814).
+* В macOS пока работают только модели с архитектурой Llama (`LlamaForCausalLM`, `MistralForCausalLM`). При выборе другой архитектуры ошибка возникает ещё до начала загрузки.
 
-Пример [python notebook](https://github.com/lyogavin/airllm/blob/main/air_llm/examples/run_on_macos.ipynb)
+[Блокнот с примером на Python для macOS](https://github.com/lyogavin/airllm/blob/main/air_llm/examples/run_on_macos.ipynb)
 
 
-## Пример Python Notebook
+## Чат-модели и потоковый вывод
 
-Примеры Colab:
+Модели для диалога и выполнения инструкций работают так же, как базовые, но у каждой свой формат запроса. Сформируйте запрос по шаблону чата из токенизатора. Туда же добавляется системная инструкция. Передайте `TextStreamer`, чтобы видеть ответ по мере генерации. Это особенно удобно в AirLLM, где для каждого нового токена приходится заново считывать с диска все слои и генерация может занять некоторое время.
+
+```python
+from airllm import AutoModel
+from transformers import TextStreamer
+
+model = AutoModel.from_pretrained("Qwen/Qwen2.5-7B-Instruct")
+
+messages = [
+    {"role": "system", "content": "You are a helpful assistant. Answer in one sentence."},
+    {"role": "user", "content": "What is the capital of United States?"},
+]
+
+inputs = model.tokenizer.apply_chat_template(
+    messages,
+    add_generation_prompt=True,
+    return_tensors="pt",
+    return_dict=True,
+).to(model.device)
+
+streamer = TextStreamer(model.tokenizer, skip_prompt=True, skip_special_tokens=True)
+
+generation_output = model.generate(
+    **inputs,
+    max_new_tokens=64,
+    use_cache=True,
+    streamer=streamer)
+```
+
+Метод `generate` по-прежнему возвращает идентификаторы токенов. Чтобы продолжить диалог, декодируйте новые токены и добавьте ответ в `messages` с ролью `assistant`.
+
+```python
+reply = model.tokenizer.decode(generation_output[0][inputs['input_ids'].shape[1]:],
+                               skip_special_tokens=True)
+messages.append({"role": "assistant", "content": reply})
+```
+
+В примере используется стандартная среда выполнения PyTorch. В macOS с MLX метод `generate()` принимает идентификаторы входных токенов как позиционный аргумент, игнорирует `streamer` и возвращает декодированный текст. См. [блокнот для macOS](https://github.com/lyogavin/airllm/blob/main/air_llm/examples/run_on_macos.ipynb).
+
+
+## Блокноты с примерами на Python
+
+Откройте примеры в Google Colab.
 
 <a target="_blank" href="https://colab.research.google.com/github/lyogavin/airllm/blob/main/air_llm/examples/run_all_types_of_models.ipynb">
-  <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/>
+  <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Открыть в Colab"/>
 </a>
 
-#### Примеры других моделей (ChatGLM, QWen, Baichuan, Mistral и т.д.):
+#### Примеры для ChatGLM, QWen, Baichuan, Mistral и других моделей
 
 <details>
 
 
-* ChatGLM:
+* ChatGLM
 
 ```python
 from airllm import AutoModel
@@ -217,14 +267,14 @@ input_tokens = model.tokenizer(input_text,
     max_length=MAX_LENGTH,
     padding=True)
 generation_output = model.generate(
-    input_tokens['input_ids'].cuda(),
+    input_tokens['input_ids'].to(model.device),
     max_new_tokens=5,
     use_cache= True,
     return_dict_in_generate=True)
 model.tokenizer.decode(generation_output.sequences[0])
 ```
 
-* QWen:
+* QWen
 
 ```python
 from airllm import AutoModel
@@ -237,7 +287,7 @@ input_tokens = model.tokenizer(input_text,
     truncation=True,
     max_length=MAX_LENGTH)
 generation_output = model.generate(
-    input_tokens['input_ids'].cuda(),
+    input_tokens['input_ids'].to(model.device),
     max_new_tokens=5,
     use_cache=True,
     return_dict_in_generate=True)
@@ -245,7 +295,7 @@ model.tokenizer.decode(generation_output.sequences[0])
 ```
 
 
-* Baichuan, InternLM, Mistral и др.:
+* Baichuan, InternLM, Mistral и другие модели
 
 ```python
 from airllm import AutoModel
@@ -260,7 +310,7 @@ input_tokens = model.tokenizer(input_text,
     truncation=True,
     max_length=MAX_LENGTH)
 generation_output = model.generate(
-    input_tokens['input_ids'].cuda(),
+    input_tokens['input_ids'].to(model.device),
     max_new_tokens=5,
     use_cache=True,
     return_dict_in_generate=True)
@@ -271,77 +321,159 @@ model.tokenizer.decode(generation_output.sequences[0])
 </details>
 
 
-#### Запросить поддержку другой модели: [форма](https://docs.google.com/forms/d/e/1FAIpQLSe0Io9ANMT964Zi-OQOq1TJmnvP-G3_ZgQDhP7SatN0IEdbOg/viewform?usp=sf_link)
+#### [Запросить поддержку другой модели](https://docs.google.com/forms/d/e/1FAIpQLSe0Io9ANMT964Zi-OQOq1TJmnvP-G3_ZgQDhP7SatN0IEdbOg/viewform?usp=sf_link)
 
 
 
 ## Поддерживаемые модели
 
-AirLLM «из коробки» работает с **практически любой популярной open LLM** — достаточно передать Hugging Face ID в `AutoModel.from_pretrained(...)`. Это покрывает основные семейства:
+AirLLM поддерживает **почти все популярные открытые языковые модели** без дополнительной настройки. Достаточно передать идентификатор модели на Hugging Face в `AutoModel.from_pretrained(...)`. Поддерживаются все основные семейства.
 
-**Llama** (2 / 3 / 3.1 / 3.3 / 4) · **Qwen** (1 / 2 / 2.5 / 3, включая MoE и FP8) · **DeepSeek** (V2 / V3 / R1) · **Mistral & Mixtral** · **Phi** · **Gemma** · **ChatGLM** · **Baichuan** · **InternLM** · **Yi** — и большинство новых моделей в день релиза.
+**Llama** (2 / 3 / 3.1 / 3.3 / 4) · **Qwen** (1 / 2 / 2.5 / 3 / 3.5 / 3.8, включая MoE, Flash-Next, FP8 и модели со встроенной обработкой изображений) · **DeepSeek** (V2 / V3 / R1) · **Mistral и Mixtral** · **Phi** · **Gemma** · **ChatGLM** · **Baichuan** · **InternLM** · **Yi** · **Kimi K3**. Большинство новых моделей можно запускать уже в день выпуска.
 
-### Маленькая GPU, огромные модели
+### Большие модели на видеокарте с небольшим объёмом памяти
 
-Идея: AirLLM держит на GPU **только один слой**, поэтому VRAM зависит от размера слоя, а не от полной модели. Поэтому 671B может уместиться на «хоббийной» карте:
+AirLLM держит **в памяти GPU только один слой за раз**. Требуемый объём видеопамяти определяется размером этого слоя. Поэтому даже модель с 671 млрд параметров помещается на обычной потребительской видеокарте.
 
-| Модель | Размер | GPU VRAM |
+| Модель | Число параметров | Видеопамять |
 |---|---|---|
-| Qwen3 / Mistral / Phi (≈8B) | 8B | **~1–2 GB** |
-| Qwen3-30B / Mixtral (MoE) | 30–47B | **~1–3 GB** |
-| Qwen3-235B (MoE) | 235B | **~3 GB** |
-| Llama 3.x 70B (full precision) | 70B | **~4 GB** |
-| Llama 3.1 405B | 405B | **~8 GB** |
-| DeepSeek-V3 | **671B** | **~12 GB** |
+| Qwen3 / Mistral / Phi (≈8B) | 8 млрд | **около 1–2 ГБ** |
+| Qwen3-30B / Mixtral (MoE) | 30–47 млрд | **около 1–3 ГБ** |
+| Qwen3.8-27B (плотная зрительно-языковая модель) | 27 млрд | **3,33 ГБ** |
+| Qwen3.8-Flash-Next (MoE + PLE) | около 180 млрд | **5,95 ГБ** |
+| Qwen3-235B (MoE) | 235 млрд | **около 3 ГБ** |
+| Llama 3.x 70B (полная точность) | 70 млрд | **около 4 ГБ** |
+| Llama 3.1 405B | 405 млрд | **около 8 ГБ** |
+| DeepSeek-V3 | **671 млрд** | **около 12 ГБ** |
 
-Одна и та же строка кода для всех — без особой настройки.
+Для всех этих моделей подходит одна и та же строка кода. Дополнительная настройка не нужна.
+
+## Обучение
+
+AirLLM позволяет дообучать крупные модели на видеокарте с небольшим объёмом памяти. Замороженные веса базовой модели считываются с диска по одному слою декодера. В видеопамяти постоянно находятся только адаптеры. Для обучения **Qwen3.8-Flash-Next (125B)** нужно **менее 6 ГБ**, а для **Qwen3.8-27B** при длине последовательности 512 токенов — **около 2 ГБ**.
+
+AirLLM использует собственный механизм обучения без Hugging Face Trainer и QLoRA из bitsandbytes. Для Flash-Next нужна сборка `transformers` со встроенной поддержкой `qwen4_exp` (на момент публикации — `pip install git+https://github.com/huggingface/transformers.git`).
+
+### 1. Подготовка набора данных
+
+В файле `.jsonl` каждая строка содержит один объект JSON. Обычно используют поле `text`. В этом случае модель учится предсказывать следующий токен по всему тексту.
+
+```json
+{"text": "Your first training document. Can be a few sentences or a few paragraphs."}
+{"text": "Your second training document."}
+```
+
+Подойдут и пары из инструкции и ответа. Тогда при расчёте функции потерь учитывается только ответ.
+
+```json
+{"prompt": "What is AirLLM?", "completion": "A library that runs and trains huge models on small VRAM."}
+{"instruction": "Translate to English", "input": "bonjour", "output": "hello"}
+```
+
+Можно использовать и файл `.txt`. Каждый блок текста, отделённый пустой строкой, считается отдельным примером. В репозитории есть образец из двух строк — `air_llm/examples/sft_example.jsonl`.
+
+### 2. Запуск обучения
+
+Выполните команду из корня репозитория, указав путь к файлу в параметре `--data`.
+
+```bash
+python air_llm/examples/train_qwen38_flash_next_lora.py \
+  --data my_data.jsonl \
+  --seq-len 512 \
+  --epochs 1 \
+  --save-adapter qwen38-flash-next-lora.pt
+```
+
+Для плотной модели с 27 млрд параметров используйте следующую команду.
+
+```bash
+python air_llm/examples/train_qwen38_lora.py \
+  --data my_data.jsonl \
+  --seq-len 512 \
+  --epochs 1 \
+  --save-adapter qwen38-27b-lora.pt
+```
+
+Параметр `--steps N` останавливает обучение после N примеров. Это удобно для быстрой проверки. Если опустить `--data`, скрипт обучится на встроенном фрагменте текста до переобучения.
+
+### API для Python
+
+```python
+from airllm import AirLLMLoRAQwen4Exp
+
+trainer = AirLLMLoRAQwen4Exp(
+    "Qwen/Qwen3.8-Flash-Next",
+    max_seq_len=512,
+    lora_r=16,
+    delete_original=True,
+)
+
+tok = trainer.tokenizer
+if tok.pad_token_id is None:
+    tok.pad_token = tok.eos_token
+
+encoded = tok(
+    "Your training text here.",
+    return_tensors="pt",
+    truncation=True,
+    max_length=512,
+)
+loss = trainer.train_step(
+    encoded["input_ids"].to(trainer.device),
+    attention_mask=encoded.get("attention_mask"),
+)
+print(loss)
+trainer.save_adapter("qwen38-flash-next-lora.pt")
+```
+
+Для `Qwen/Qwen3.8-27B` тот же интерфейс предоставляет класс `AirLLMLoRA`.
 
 ## Благодарности
 
-Много кода основано на отличной работе SimJeg в Kaggle exam competition. Большой респект SimJeg:
+Значительная часть кода основана на работе SimJeg для конкурса Kaggle по решению экзаменационных задач. Большое спасибо SimJeg!
 
-[GitHub account @SimJeg](https://github.com/SimJeg),
-[код на Kaggle](https://www.kaggle.com/code/simjeg/platypus2-70b-with-wikipedia-rag),
-[связанное обсуждение](https://www.kaggle.com/competitions/kaggle-llm-science-exam/discussion/446414).
+[Профиль @SimJeg на GitHub](https://github.com/SimJeg) ·
+[Код на Kaggle](https://www.kaggle.com/code/simjeg/platypus2-70b-with-wikipedia-rag) ·
+[Обсуждение](https://www.kaggle.com/competitions/kaggle-llm-science-exam/discussion/446414)
 
 
-## FAQ
+## Частые вопросы
 
 ### 1. MetadataIncompleteBuffer
 
 safetensors_rust.SafetensorError: Error while deserializing header: MetadataIncompleteBuffer
 
-Чаще всего причина — нехватка места на диске. Разбиение модели очень «прожорливо» по диску. См. [это обсуждение](https://huggingface.co/TheBloke/guanaco-65B-GPTQ/discussions/12). Увеличьте диск, очистите Hugging Face [.cache](https://huggingface.co/docs/datasets/cache) и запустите снова.
+Вероятнее всего, на диске закончилось место. Для разбиения модели на слои требуется много свободного пространства. См. [подробности](https://huggingface.co/TheBloke/guanaco-65B-GPTQ/discussions/12). Возможно, понадобится увеличить объём диска, очистить кеш Hugging Face в каталоге [.cache](https://huggingface.co/docs/datasets/cache) и повторить запуск.
 
 ### 2. ValueError: max() arg is an empty sequence
 
-Скорее всего, модель QWen/ChatGLM загружают через класс Llama2. Используйте:
+Вероятно, вы пытаетесь загрузить QWen или ChatGLM через класс Llama2. Выберите вариант для своей модели.
 
-Для QWen:
+Для QWen
 
 ```python
-from airllm import AutoModel #<----- вместо AirLLMLlama2
+from airllm import AutoModel #<----- instead of AirLLMLlama2
 AutoModel.from_pretrained(...)
 ```
 
-Для ChatGLM:
+Для ChatGLM
 
 ```python
-from airllm import AutoModel #<----- вместо AirLLMLlama2
+from airllm import AutoModel #<----- instead of AirLLMLlama2
 AutoModel.from_pretrained(...)
 ```
 
 ### 3. 401 Client Error....Repo model ... is gated.
 
-Некоторые модели gated — нужен Hugging Face API token. Передайте `hf_token`:
+Доступ к некоторым моделям ограничен. Для их загрузки нужен токен API Hugging Face. Передайте его в параметре hf_token.
 
 ```python
-model = AutoModel.from_pretrained("meta-llama/Llama-2-7b-hf", #hf_token='HF_API_TOKEN')
+model = AutoModel.from_pretrained("meta-llama/Llama-2-7b-hf", hf_token='HF_API_TOKEN')
 ```
 
 ### 4. ValueError: Asking to pad but the tokenizer does not have a padding token.
 
-У части токенизаторов нет padding token — задайте его или отключите padding:
+У токенизаторов некоторых моделей нет токена заполнения. Задайте его самостоятельно или отключите заполнение, как в примере ниже.
 
  ```python
 input_tokens = model.tokenizer(input_text,
@@ -349,13 +481,15 @@ input_tokens = model.tokenizer(input_text,
     return_attention_mask=False,
     truncation=True,
     max_length=MAX_LENGTH,
-    padding=False  #<-----------   отключить padding
+    padding=False  #<-----------   turn off padding
 )
 ```
 
 ## Цитирование AirLLM
 
-Если AirLLM полезен в исследовании и вы хотите сослаться на него, используйте:
+Если AirLLM пригодился вам в исследовании
+и вы хотите сослаться на него, используйте
+следующую запись BibTeX.
 
 ```
 @software{airllm2023,
@@ -368,23 +502,16 @@ input_tokens = model.tokenizer(input_text,
 ```
 
 
-## Спонсоры
+## Участие в разработке
 
-<a href="https://bloome.im/app?ref=G6BYnov0&utm_medium=github&utm_source=lyogavin-airllm-ivor-202606">
-  <img src="https://github.com/lyogavin/airllm/blob/main/assets/bloome.png?raw=true" alt="Bloome — Run AI Agent Teams in the Cloud" width="50%" />
-</a>
+Приветствуются предложения изменений, идеи и обсуждения!
 
-### Run AI Agent Teams in the Cloud — Bloome
+Если проект оказался полезен, поставьте ему звезду ⭐ или угостите меня кофе! 🙏
 
-Bloome — IM-платформа для AI-агентов: собирайте и запускайте команды агентов в облаке без настройки. Добавьте skill как агента в групповой чат, запускайте в один клик с web или mobile и делитесь с командой — как group chat, где AI-ассистенты — тиммейты, которых можно @mention и которым можно назначать задачи.
+[![Угостить автора кофе](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://bmc.link/lyogavinQ)
 
-👉 Попробовать [Bloome](https://bloome.im/app?ref=G6BYnov0&utm_medium=github&utm_source=lyogavin-airllm-ivor-202606)
-
-
-## Contribution
-
-Приветствуются contributions, идеи и обсуждения!
-
-Если проект полезен — поставьте ⭐ или buy me a coffee! 🙏
-
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://bmc.link/lyogavinQ)
+> [!WARNING]
+> **У AirLLM нет официального токена или криптовалюты.**
+> Все монеты и токены с названием AirLLM (включая «$AIRLLM» в Solana / Pump.fun) созданы третьими лицами без моего участия и одобрения. Я их не рекламирую и не поддерживаю. Я никогда не попрошу вас купить токен, подключить кошелёк или «получить вознаграждение». Будьте осторожны, если кто-то утверждает обратное.
+>
+> Единственный официальный способ поддержать разработку AirLLM — [Buy Me a Coffee](https://bmc.link/lyogavinQ).
