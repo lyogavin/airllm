@@ -29,6 +29,8 @@
 * [Best AI Facial Expression Editor](https://crazyfaceai.com)
 
 ## Updates
+[2027/01] **Qwen4-35B-A3B** support: Qwen's MoE with a 41GB n-gram table (`Qwen4MoeForConditionalGeneration`) runs in **2.77GB** of VRAM, measured on one RTX 4060 Laptop (8GB) with text input. The n-gram table stays on disk; decoder layers stream. Needs `pip install tiktoken xgrammar` for its tokenizer, ~230GB of disk, and about 71GB of RAM + page file (calculated) for the built-in splitter.
+
 [2026/09] **Training** support: stream frozen weights one layer at a time and keep adapters on the GPU. **Qwen3.8-Flash-Next (125B)** trains under **6GB** (RTX 3060 Ti); **Qwen3.8-27B** trains in **~2GB** at seq 512. See [Training](#training).
 
 [2026/08] **Qwen3.8-Flash-Next** support: Qwen's 125B MoE flagship (`Qwen4ExpForConditionalGeneration`) with a ~51B n-gram embedding runs in **5.95GB** of VRAM, measured end to end on one RTX 4090. The n-gram table is file-mapped on the host (a 64GB machine is enough); decoder layers stream. Needs a `transformers` build with in-tree `qwen4_exp` (`pip install git+https://github.com/huggingface/transformers.git` today) and ~360GB of checkpoint disk (`delete_original=True` reclaims the originals after the split).
