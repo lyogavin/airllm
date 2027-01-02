@@ -9,8 +9,8 @@ whole 27B) on the GPU. This module instead:
 * keeps LoRA A/B + Adam on the GPU
 * holds the autograd graph's hidden states on CPU so 64 layers do not occupy VRAM
 
-v1 is text-only Qwen3.5 / Qwen3.8. Vision stays on meta. Dropout is 0 so the
-backward recompute matches the forward.
+v1 is text-only Qwen3.5 / Qwen3.8. Vision stays on meta. The backward recompute
+replays the forward's RNG state, so LoRA dropout draws the same mask both times.
 """
 
 from accelerate.utils.modeling import set_module_tensor_to_device
@@ -30,6 +30,11 @@ from .lora_linear import (
     lora_state_dict,
 )
 from .utils import clean_memory
+
+
+def _rng_devices(device):
+    """The CUDA devices (besides the CPU) whose RNG a streamed module may draw from."""
+    return [device] if torch.device(device).type == "cuda" else []
 
 
 class _StreamedModule(torch.autograd.Function):
@@ -53,6 +58,8 @@ class _StreamedModule(torch.autograd.Function):
         ctx.kind = kind
         ctx.extras = extras
         h_cpu = hidden.detach().cpu() if hidden.device.type != "cpu" else hidden.detach()
+        ctx.cpu_rng = torch.get_rng_state()
+        ctx.cuda_rng = [torch.cuda.get_rng_state(d) for d in _rng_devices(trainer.device)]
         with torch.no_grad():
             out = trainer._run_streamed(kind, h_cpu, extras, grad=False)
         ctx.save_for_backward(h_cpu)
@@ -63,7 +70,12 @@ class _StreamedModule(torch.autograd.Function):
         trainer = ctx.trainer
         h = ctx.saved_tensors[0].to(trainer.device).detach().requires_grad_(True)
         g = grad_output.to(device=trainer.device, dtype=h.dtype)
-        out = trainer._run_streamed(ctx.kind, h, ctx.extras, grad=True)
+        devices = _rng_devices(trainer.device)
+        with torch.random.fork_rng(devices=devices):
+            torch.set_rng_state(ctx.cpu_rng)
+            for device, state in zip(devices, ctx.cuda_rng):
+                torch.cuda.set_rng_state(state, device)
+            out = trainer._run_streamed(ctx.kind, h, ctx.extras, grad=True)
         if not torch.is_tensor(out):
             out = out[0]
         try:

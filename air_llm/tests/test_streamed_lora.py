@@ -72,6 +72,54 @@ class TestLoRALinear(unittest.TestCase):
         self.assertTrue(torch.allclose(block.q_proj.lora_A.cpu(), state["q_proj.lora_A"]))
 
 
+class TestStreamedRecompute(unittest.TestCase):
+    def test_dropout_mask_is_replayed_in_backward(self):
+        # Imported here: airllm_lora pulls in the full model stack.
+        from airllm.airllm_lora import _StreamedModule
+
+        class Block(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.q_proj = nn.Linear(16, 16, bias=False)
+
+        torch.manual_seed(0)
+        block = Block()
+        inject_lora(block, target_modules=("q_proj",), r=4, alpha=4, dropout=0.5,
+                    device=torch.device("cpu"), dtype=torch.float32)
+        nn.init.ones_(block.q_proj.lora_B)
+        outputs = []
+
+        class Trainer:
+            device = "cpu"
+
+            def _run_streamed(self, kind, hidden, extras, grad):
+                with torch.set_grad_enabled(grad):
+                    out = block.q_proj(hidden)
+                outputs.append(out.detach().clone())
+                return out
+
+            def _stream_idx_for_kind(self, kind):
+                return 1
+
+            def _evict(self, stream_idx):
+                pass
+
+            def _prefetch_stream(self, stream_idx):
+                pass
+
+        _StreamedModule.trainer, _StreamedModule.kind = Trainer(), ("decoder", 0)
+        try:
+            loss = _StreamedModule.apply(torch.randn(8, 16, requires_grad=True)).sum()
+        finally:
+            _StreamedModule.trainer = _StreamedModule.kind = None
+        torch.rand(100)  # anything drawing random numbers between forward and backward
+        rng_before_backward = torch.get_rng_state()
+        loss.backward()
+
+        self.assertTrue(torch.equal(outputs[0], outputs[1]))
+        self.assertTrue(torch.equal(torch.get_rng_state(), rng_before_backward))
+
+
 class TestChunkedCE(unittest.TestCase):
     def test_matches_full_cross_entropy(self):
         torch.manual_seed(1)
