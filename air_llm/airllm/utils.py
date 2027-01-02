@@ -721,6 +721,9 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
                 pass
 
     single_modelfile = None
+    # A passthrough file holds only its own module's tensors, so no other layer needs it loaded. The
+    # shard cursor below steps over these without reading them.
+    linked_files = set(passthrough.values())
 
     for layer in tqdm(layers):
 
@@ -739,14 +742,6 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
             if not ModelPersister.get_model_persister().model_persist_exist(layer, saving_path):
                 link_or_copy_file(src, saving_path / (layer + 'safetensors'))
                 (saving_path / (layer + 'safetensors.done')).touch()
-            # Keep the shard cursor in step with what we skipped, so a later layer that does need
-            # loading doesn't walk back through (and read) every shard we just linked past.
-            src_parts = passthrough[layer].split('-')
-            if len(src_parts) > 1:
-                try:
-                    shard = max(shard, int(src_parts[1]))
-                except ValueError:
-                    pass
             continue
 
         # Optionnally load next shard
@@ -759,12 +754,14 @@ def split_and_save_layers(checkpoint_path, layer_shards_saving_path=None, splitt
             # (e.g. the block scales), which silently corrupts fp8 weights.
             while max(shards) > shard:
                 # optionally delete the original file we're done with (its tensors are already in RAM)
-                if delete_original and shard != 0:
+                if delete_original and shard != 0 and shard_num_to_file[shard] not in linked_files:
                     to_delete = checkpoint_path / shard_num_to_file[shard]
 
                     print(f"deleting original file: {to_delete}")
                     remove_real_and_linked_file(to_delete)
                 shard += 1
+                if shard_num_to_file[shard] in linked_files:
+                    continue
                 print(f'Loading shard {shard}/{n_shards}')
 
                 to_load = checkpoint_path / shard_num_to_file[shard]
